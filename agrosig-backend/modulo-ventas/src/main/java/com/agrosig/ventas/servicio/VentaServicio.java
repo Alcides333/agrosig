@@ -1,0 +1,11 @@
+package com.agrosig.ventas.servicio;
+
+import com.agrosig.ventas.modelo.dto.VentaRequestDto;
+import com.agrosig.ventas.modelo.dto.VentaRespuestaDto;
+import java.util.List;
+
+public interface VentaServicio {
+    VentaRespuestaDto registrar(VentaRequestDto dto, Long usuarioId);
+    List<VentaRespuestaDto> listarPorUsuario(Long usuarioId);
+    VentaRespuestaDto obtenerPorId(Long id);
+}

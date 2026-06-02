@@ -1,0 +1,24 @@
+# ===== BACKEND (Maven / Spring Boot) =====
+agrosig-backend/*/target/
+agrosig-backend/**/*.class
+agrosig-backend/**/*.jar
+agrosig-backend/**/*.war
+agrosig-backend/.mvn/wrapper/maven-wrapper.jar
+
+# ===== FRONTEND (Expo / React Native) =====
+agrosig-mobile/node_modules/
+agrosig-mobile/.expo/
+agrosig-mobile/dist/
+agrosig-mobile/web-build/
+agrosig-mobile/android/
+agrosig-mobile/ios/
+agrosig-mobile/.env
+
+# ===== SISTEMA =====
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.idea/
+.vscode/
+*.iml
