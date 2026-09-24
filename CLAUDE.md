@@ -80,15 +80,30 @@ Perfil Spring `demo` con un seeder en Java (`@Profile("demo")`, `CommandLineRunn
 
 ## Plan de la noche (bloques en orden)
 
-| # | Bloque | Criterio de terminado |
-|---|---|---|
-| 0 | Preparación: `.env`/`EXPO_PUBLIC_API_URL`, `scripts/ip-local.ps1`, `scripts/start-demo.ps1`, esqueleto de `smoke-test.ps1`, `docs/PROGRESO.md` | Backend arranca, app conecta usando `.env` |
-| 1 | Seguridad: multi-tenant real en TODOS los módulos existentes, usuarioId desde el token, 401 correcto, `GlobalExceptionHandler` completo | Smoke test: 401 sin token, 401 login malo, 404 entre usuarios |
-| 2 | Inventario: rutas de la app corregidas, CRUD productos y categorías, stock-bajo, estado calculado, pantallas conectadas | Crear, editar, buscar y desactivar productos desde la app |
-| 3 | Compras y proveedores: backend y pantalla de registrar compra conectada | Compra sube stock y actualiza costo |
-| 4 | Ventas: contado y crédito, anulación, historial, detalle | Venta baja stock; crédito creado; 409 por stock; anulación revierte |
-| 5 | Créditos: clientes, cartera con total, detalle, abonos, job de vencidos | Abono actualiza saldo y estado |
-| 6 | Dashboard real: endpoint `/api/dashboard/resumen` y pantalla conectada con alertas | Métricas coinciden con los datos |
-| 7 | Datos de demo (perfil `demo`) | Con base limpia, `start-demo.ps1` deja la app lista para presentar |
-| 8 | Opcional: PDF de inventario; errores de TypeScript | — |
-| 9 | Congelamiento: sin features nuevas; solo bugs de la demo | Smoke test completo en verde |
+| #   | Bloque                                                                                                                                         | Criterio de terminado                                               |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 0   | Preparación: `.env`/`EXPO_PUBLIC_API_URL`, `scripts/ip-local.ps1`, `scripts/start-demo.ps1`, esqueleto de `smoke-test.ps1`, `docs/PROGRESO.md` | Backend arranca, app conecta usando `.env`                          |
+| 1   | Seguridad: multi-tenant real en TODOS los módulos existentes, usuarioId desde el token, 401 correcto, `GlobalExceptionHandler` completo        | Smoke test: 401 sin token, 401 login malo, 404 entre usuarios       |
+| 2   | Inventario: rutas de la app corregidas, CRUD productos y categorías, stock-bajo, estado calculado, pantallas conectadas                        | Crear, editar, buscar y desactivar productos desde la app           |
+| 3   | Compras y proveedores: backend y pantalla de registrar compra conectada                                                                        | Compra sube stock y actualiza costo                                 |
+| 4   | Ventas: contado y crédito, anulación, historial, detalle                                                                                       | Venta baja stock; crédito creado; 409 por stock; anulación revierte |
+| 5   | Créditos: clientes, cartera con total, detalle, abonos, job de vencidos                                                                        | Abono actualiza saldo y estado                                      |
+| 6   | Dashboard real: endpoint `/api/dashboard/resumen` y pantalla conectada con alertas                                                             | Métricas coinciden con los datos                                    |
+| 7   | Datos de demo (perfil `demo`)                                                                                                                  | Con base limpia, `start-demo.ps1` deja la app lista para presentar  |
+| 8   | Opcional: PDF de inventario; errores de TypeScript                                                                                             | —                                                                   |
+| 9   | Congelamiento: sin features nuevas; solo bugs de la demo                                                                                       | Smoke test completo en verde                                        |
+
+## Experiencia de uso para el campo (aplica a TODAS las pantallas)
+
+- Legibilidad al sol: texto base de al menos 16 sp, montos importantes grandes, alto contraste. Respetar el tamaño de letra del sistema (no bloquear el escalado).
+- Botones de al menos 48 dp, con ícono y texto (nunca solo ícono). Acción principal grande y abajo, al alcance del pulgar.
+- Teclado numérico en cantidades, precios y montos. Cantidades con botones − / + además del campo. Montos formateados en pesos mientras se escribe.
+- Venta rápida: buscar el producto, tocar, ajustar cantidad y confirmar. Meta: venta de 1 a 3 productos en menos de 60 segundos. Mostrar el total siempre visible.
+- Anti doble envío: al tocar Confirmar, el botón se desactiva y muestra "Guardando..." hasta la respuesta. Nunca se debe poder registrar la misma venta, compra o abono dos veces por tocar rápido.
+- Sin señal o servidor lento: timeout de 10 s. Mensaje claro y distinto al de otros errores: "No hay conexión. Revisa tu señal e inténtalo de nuevo", con botón Reintentar. El formulario conserva lo escrito; no se pierde nada.
+- Errores en español sencillo, nunca códigos ni textos técnicos. Validación en el formulario antes de enviar, señalando el campo exacto.
+- Confirmación antes de acciones irreversibles (anular venta) y mensaje de éxito claro después de cada operación.
+- Estados en cada lista: cargando, vacío con acción sugerida ("Aún no tienes productos. Agrega el primero") y error con Reintentar. Deslizar hacia abajo para actualizar.
+- El teclado nunca tapa el campo activo (KeyboardAvoidingView/scroll). El botón Atrás de Android se comporta de forma coherente.
+- Contraseña con botón de mostrar/ocultar. Token solo en expo-secure-store; nunca imprimir tokens ni datos personales en logs.
+- Vocabulario del negocio: "fiado", "abono", "le deben", "bultos". Evitar "crédito" a secas donde "fiado" se entienda mejor.
