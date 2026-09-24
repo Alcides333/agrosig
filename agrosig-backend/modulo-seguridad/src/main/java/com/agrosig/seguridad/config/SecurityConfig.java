@@ -1,5 +1,7 @@
 package com.agrosig.seguridad.config;
 
+import com.agrosig.seguridad.excepcion.AccesoDenegadoHandler;
+import com.agrosig.seguridad.excepcion.JwtAuthenticationEntryPoint;
 import com.agrosig.seguridad.jwt.JwtFiltro;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +23,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtFiltro jwtFiltro;
+    private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final AccesoDenegadoHandler accesoDenegadoHandler;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -29,6 +33,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**").permitAll()
                 .anyRequest().authenticated()
+            )
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                .accessDeniedHandler(accesoDenegadoHandler)
             )
             .addFilterBefore(jwtFiltro, UsernamePasswordAuthenticationFilter.class);
         return http.build();

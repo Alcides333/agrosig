@@ -4,6 +4,7 @@ agrosig-backend/**/*.class
 agrosig-backend/**/*.jar
 agrosig-backend/**/*.war
 agrosig-backend/.mvn/wrapper/maven-wrapper.jar
+agrosig-backend/.env
 
 # ===== FRONTEND (Expo / React Native) =====
 agrosig-mobile/node_modules/

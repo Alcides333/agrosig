@@ -9,5 +9,5 @@ public interface CreditoServicio {
     CreditoRespuestaDto crear(CreditoRequestDto dto, Long usuarioId);
     List<CreditoRespuestaDto> listarPorUsuario(Long usuarioId);
     List<CreditoRespuestaDto> listarPendientes(Long usuarioId);
-    CreditoRespuestaDto registrarPago(Long creditoId, BigDecimal montoPago);
+    CreditoRespuestaDto registrarPago(Long creditoId, BigDecimal montoPago, Long usuarioId);
 }

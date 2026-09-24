@@ -43,7 +43,7 @@ public class VentaServicioImpl implements VentaServicio {
         venta = ventaRepositorio.save(venta);
 
         for (var itemDto : dto.getItems()) {
-            Producto producto = productoRepositorio.findById(itemDto.getProductoId())
+            Producto producto = productoRepositorio.findByIdAndUsuarioId(itemDto.getProductoId(), usuarioId)
                     .orElseThrow(() -> new RecursoNoEncontradoException("Producto", itemDto.getProductoId()));
 
             if (producto.getStockActual() < itemDto.getCantidad()) {
@@ -80,8 +80,8 @@ public class VentaServicioImpl implements VentaServicio {
     }
 
     @Override
-    public VentaRespuestaDto obtenerPorId(Long id) {
-        return VentaMapper.toDto(ventaRepositorio.findById(id)
+    public VentaRespuestaDto obtenerPorId(Long id, Long usuarioId) {
+        return VentaMapper.toDto(ventaRepositorio.findByIdAndUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Venta", id)));
     }
 }

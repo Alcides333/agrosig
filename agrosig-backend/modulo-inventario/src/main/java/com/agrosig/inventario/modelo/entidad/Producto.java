@@ -41,4 +41,7 @@ public class Producto {
     @Column(nullable = false)
     @Builder.Default
     private boolean activo = true;
+
+    @Column(name = "usuario_id", nullable = false)
+    private Long usuarioId;
 }

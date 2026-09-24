@@ -1,6 +1,7 @@
 package com.agrosig.ventas.controlador;
 
 import com.agrosig.compartido.dto.ApiRespuesta;
+import com.agrosig.seguridad.usuario.UsuarioAutenticado;
 import com.agrosig.ventas.modelo.dto.VentaRequestDto;
 import com.agrosig.ventas.modelo.dto.VentaRespuestaDto;
 import com.agrosig.ventas.servicio.VentaServicio;
@@ -18,22 +19,25 @@ import java.util.List;
 public class VentaControlador {
 
     private final VentaServicio ventaServicio;
+    private final UsuarioAutenticado usuarioAutenticado;
 
     @PostMapping
     public ResponseEntity<ApiRespuesta<VentaRespuestaDto>> registrar(
-            @Valid @RequestBody VentaRequestDto dto,
-            @RequestParam Long usuarioId) {
+            @Valid @RequestBody VentaRequestDto dto) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiRespuesta.exitoso("Venta registrada exitosamente", ventaServicio.registrar(dto, usuarioId)));
+                .body(ApiRespuesta.exitoso("Venta registrada exitosamente",
+                        ventaServicio.registrar(dto, usuarioAutenticado.obtenerId())));
     }
 
     @GetMapping
-    public ResponseEntity<ApiRespuesta<List<VentaRespuestaDto>>> listar(@RequestParam Long usuarioId) {
-        return ResponseEntity.ok(ApiRespuesta.exitoso("Ventas obtenidas", ventaServicio.listarPorUsuario(usuarioId)));
+    public ResponseEntity<ApiRespuesta<List<VentaRespuestaDto>>> listar() {
+        return ResponseEntity.ok(ApiRespuesta.exitoso("Ventas obtenidas",
+                ventaServicio.listarPorUsuario(usuarioAutenticado.obtenerId())));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiRespuesta<VentaRespuestaDto>> obtener(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiRespuesta.exitoso("Venta encontrada", ventaServicio.obtenerPorId(id)));
+        return ResponseEntity.ok(ApiRespuesta.exitoso("Venta encontrada",
+                ventaServicio.obtenerPorId(id, usuarioAutenticado.obtenerId())));
     }
 }

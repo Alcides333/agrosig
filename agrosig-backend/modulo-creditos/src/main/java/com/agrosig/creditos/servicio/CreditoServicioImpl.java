@@ -41,8 +41,8 @@ public class CreditoServicioImpl implements CreditoServicio {
 
     @Override
     @Transactional
-    public CreditoRespuestaDto registrarPago(Long creditoId, BigDecimal montoPago) {
-        Credito credito = creditoRepositorio.findById(creditoId)
+    public CreditoRespuestaDto registrarPago(Long creditoId, BigDecimal montoPago, Long usuarioId) {
+        Credito credito = creditoRepositorio.findByIdAndUsuarioId(creditoId, usuarioId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Credito", creditoId));
 
         if (credito.getEstado() == Credito.EstadoCredito.PAGADO_TOTAL) {

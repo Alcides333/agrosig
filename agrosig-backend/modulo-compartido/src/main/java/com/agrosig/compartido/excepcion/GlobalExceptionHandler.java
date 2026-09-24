@@ -1,6 +1,7 @@
 package com.agrosig.compartido.excepcion;
 
 import com.agrosig.compartido.dto.ApiRespuesta;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.HashMap;
 import java.util.Map;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -22,7 +24,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NegocioException.class)
     public ResponseEntity<ApiRespuesta<Void>> handleNegocio(NegocioException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiRespuesta.error(ex.getMessage()));
     }
 
@@ -43,7 +45,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiRespuesta<Void>> handleGeneral(Exception ex) {
+        log.error("Error interno no controlado", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiRespuesta.error("Error interno del servidor: " + ex.getMessage()));
+                .body(ApiRespuesta.error("Ha ocurrido un error interno. Intenta de nuevo más tarde."));
     }
 }

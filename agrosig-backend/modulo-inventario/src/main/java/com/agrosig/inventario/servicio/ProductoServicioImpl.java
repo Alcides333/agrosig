@@ -19,35 +19,32 @@ public class ProductoServicioImpl implements ProductoServicio {
     private final ProductoRepositorio productoRepositorio;
 
     @Override
-    public ProductoRespuestaDto crear(ProductoRequestDto dto) {
-        Producto producto = productoRepositorio.save(ProductoMapper.toEntidad(dto));
-        return ProductoMapper.toDto(producto);
-    }
-
-    // debo hacer que filre por un usuario autenticado
-    // el findProductTrue trae productos de todos los usuarios,
-    // por ejemplo un usuario A prodria ver los productos de un usuario B
-    @Override
-    public List<ProductoRespuestaDto> listarTodos() {
-        return productoRepositorio.findByActivoTrue().stream().map(ProductoMapper::toDto).collect(Collectors.toList());
-    }
-
-    //no filtra por usuario tampoco
-    @Override
-    public List<ProductoRespuestaDto> listarConStockBajo() {
-        return productoRepositorio.findProductosConStockBajo().stream().map(ProductoMapper::toDto)
-                .collect(Collectors.toList());
-    }
-
-    //debo verificar que el producto pertenece al usuario autenticado
-    @Override
-    public ProductoRespuestaDto obtenerPorId(Long id) {
-        return ProductoMapper.toDto(buscarOlanzar(id));
+    public ProductoRespuestaDto crear(ProductoRequestDto dto, Long usuarioId) {
+        Producto producto = ProductoMapper.toEntidad(dto);
+        producto.setUsuarioId(usuarioId);
+        return ProductoMapper.toDto(productoRepositorio.save(producto));
     }
 
     @Override
-    public ProductoRespuestaDto actualizar(Long id, ProductoRequestDto dto) {
-        Producto existente = buscarOlanzar(id);
+    public List<ProductoRespuestaDto> listarTodos(Long usuarioId) {
+        return productoRepositorio.findByActivoTrueAndUsuarioId(usuarioId).stream()
+                .map(ProductoMapper::toDto).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ProductoRespuestaDto> listarConStockBajo(Long usuarioId) {
+        return productoRepositorio.findProductosConStockBajo(usuarioId).stream()
+                .map(ProductoMapper::toDto).collect(Collectors.toList());
+    }
+
+    @Override
+    public ProductoRespuestaDto obtenerPorId(Long id, Long usuarioId) {
+        return ProductoMapper.toDto(buscarOlanzar(id, usuarioId));
+    }
+
+    @Override
+    public ProductoRespuestaDto actualizar(Long id, ProductoRequestDto dto, Long usuarioId) {
+        Producto existente = buscarOlanzar(id, usuarioId);
         existente.setNombre(dto.getNombre());
         existente.setDescripcion(dto.getDescripcion());
         existente.setPrecioCompra(dto.getPrecioCompra());
@@ -59,14 +56,14 @@ public class ProductoServicioImpl implements ProductoServicio {
     }
 
     @Override
-    public void eliminar(Long id) {
-        Producto existente = buscarOlanzar(id);
+    public void eliminar(Long id, Long usuarioId) {
+        Producto existente = buscarOlanzar(id, usuarioId);
         existente.setActivo(false);
         productoRepositorio.save(existente);
     }
 
-    private Producto buscarOlanzar(Long id) {
-        return productoRepositorio.findById(id)
+    private Producto buscarOlanzar(Long id, Long usuarioId) {
+        return productoRepositorio.findByIdAndUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Producto", id));
     }
 }

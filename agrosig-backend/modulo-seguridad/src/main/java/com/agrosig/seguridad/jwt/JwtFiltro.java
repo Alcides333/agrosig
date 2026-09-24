@@ -29,12 +29,16 @@ public class JwtFiltro extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String token = extraerToken(request);
         if (StringUtils.hasText(token) && jwtProveedor.validarToken(token)) {
-            String email = jwtProveedor.obtenerEmailDelToken(token);
-            UserDetails detalles = detallesUsuarioServicio.loadUserByUsername(email);
-            UsernamePasswordAuthenticationToken auth =
-                    new UsernamePasswordAuthenticationToken(detalles, null, detalles.getAuthorities());
-            auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            SecurityContextHolder.getContext().setAuthentication(auth);
+            try {
+                String email = jwtProveedor.obtenerEmailDelToken(token);
+                UserDetails detalles = detallesUsuarioServicio.loadUserByUsername(email);
+                UsernamePasswordAuthenticationToken auth =
+                        new UsernamePasswordAuthenticationToken(detalles, null, detalles.getAuthorities());
+                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(auth);
+            } catch (Exception e) {
+                SecurityContextHolder.clearContext();
+            }
         }
         filterChain.doFilter(request, response);
     }

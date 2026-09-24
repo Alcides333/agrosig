@@ -3,10 +3,20 @@ import { storage } from './storage';
 
 import { Platform } from 'react-native';
 
-// Web y emulador Android usan IPs distintas para llegar al backend local
-const API_BASE_URL = Platform.OS === 'web'
-  ? 'http://localhost:8080'          // navegador en la misma PC
-  : 'http://192.168.1.103:8080';    // celular fisico en el mismo WiFi
+// La URL base sale de EXPO_PUBLIC_API_URL (agrosig-mobile/.env, ver .env.example).
+// En web se puede caer a localhost; en dispositivo físico no hay un valor seguro
+// por defecto, así que si falta la variable se avisa en consola en vez de fallar en silencio.
+const envApiUrl = process.env.EXPO_PUBLIC_API_URL;
+
+if (!envApiUrl && Platform.OS !== 'web') {
+  console.warn(
+    '[AgroSIG] EXPO_PUBLIC_API_URL no está definida — configura agrosig-mobile/.env ' +
+    '(ver .env.example) y reinicia Expo con "expo start -c". Usando localhost:8080 como fallback, ' +
+    'que probablemente no funcione en un dispositivo físico.'
+  );
+}
+
+const API_BASE_URL = envApiUrl || 'http://localhost:8080';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,

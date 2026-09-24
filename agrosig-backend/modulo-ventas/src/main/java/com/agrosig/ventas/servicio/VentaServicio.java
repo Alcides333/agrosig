@@ -7,5 +7,5 @@ import java.util.List;
 public interface VentaServicio {
     VentaRespuestaDto registrar(VentaRequestDto dto, Long usuarioId);
     List<VentaRespuestaDto> listarPorUsuario(Long usuarioId);
-    VentaRespuestaDto obtenerPorId(Long id);
+    VentaRespuestaDto obtenerPorId(Long id, Long usuarioId);
 }
