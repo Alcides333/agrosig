@@ -2,6 +2,8 @@
 .SYNOPSIS
     Smoke test de AgroSIG. Bloque 1: aislamiento multi-tenant y códigos HTTP
     correctos (401 sin token, 401 login malo, 404 entre usuarios).
+    Bloque 2: categorías y productos (duplicados, búsqueda/filtro, aislamiento,
+    estado de stock calculado).
     Repetible: usa correos con sufijo de fecha/hora en cada corrida.
 #>
 param(
@@ -66,6 +68,7 @@ $sufijo = Get-Date -Format "yyyyMMddHHmmss"
 $emailA = "smoketestA_$sufijo@agrosig.test"
 $emailB = "smoketestB_$sufijo@agrosig.test"
 $clave = "Clave123456"
+Assert-Verdadero "0. La contraseña de prueba tiene al menos 8 caracteres" ($clave.Length -ge 8) "(longitud: $($clave.Length))"
 
 # 1-2. Registrar A y B
 $r = Invoke-Api -Method Post -Url "$BaseUrl/api/auth/registro" -BodyObj @{ nombre = "Smoke Test A"; email = $emailA; contrasena = $clave }
@@ -143,6 +146,69 @@ $creditoTrasIntento = $null
 if ($r.Body.datos) { $creditoTrasIntento = $r.Body.datos | Where-Object { $_.id -eq $creditoIdA } }
 $saldoIntacto = $creditoTrasIntento -and ($creditoTrasIntento.montoPagado -eq 0) -and ($creditoTrasIntento.saldoPendiente -eq $montoTotalA)
 Assert-Verdadero "13c. El saldo del credito de A no cambio tras el intento de B" $saldoIntacto
+
+# ===== Bloque 2: categorías y productos =====
+
+# 14. A crea una categoría
+$nombreCategoria = "Concentrados Smoke $sufijo"
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/categorias" -Token $tokenA -BodyObj @{ nombre = $nombreCategoria }
+Assert-Status "14. A crea una categoria" 201 $r.Status
+$categoriaIdA = $r.Body.datos.id
+
+# 15. A intenta crear la misma categoría otra vez -> 409
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/categorias" -Token $tokenA -BodyObj @{ nombre = $nombreCategoria }
+Assert-Status "15. Categoria duplicada para el mismo usuario" 409 $r.Status
+
+# 16. A crea un producto con esa categoría; la respuesta debe traer el nombre de la categoria
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenA -BodyObj @{
+    nombre = "Producto Con Categoria $sufijo"; precioCompra = 5000; precioVenta = 8000
+    stockActual = 10; stockMinimo = 3; unidadMedida = "kg"; categoriaId = $categoriaIdA
+}
+Assert-Status "16a. A crea un producto con categoria" 201 $r.Status
+$productoConCategoriaId = $r.Body.datos.id
+Assert-Verdadero "16b. El producto trae el nombre de categoria correcto" ($r.Body.datos.categoriaNombre -eq $nombreCategoria) "(obtuvo: '$($r.Body.datos.categoriaNombre)')"
+
+# 17. A intenta crear otro producto ACTIVO con el mismo nombre -> 409
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenA -BodyObj @{
+    nombre = "Producto Con Categoria $sufijo"; precioCompra = 1; precioVenta = 2; stockActual = 1
+}
+Assert-Status "17. Producto duplicado (mismo usuario, mismo nombre activo)" 409 $r.Status
+
+# 18. Busqueda por nombre devuelve el producto esperado
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos?search=Con+Categoria+$sufijo" -Token $tokenA
+$encontradoPorBusqueda = $r.Body.datos -and ($r.Body.datos | Where-Object { $_.id -eq $productoConCategoriaId })
+Assert-Verdadero "18. Busqueda por nombre encuentra el producto" ([bool]$encontradoPorBusqueda)
+
+# 19. Filtro por categoria devuelve solo productos de esa categoria
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos?categoriaId=$categoriaIdA" -Token $tokenA
+$soloEsaCategoria = $r.Body.datos -and (@($r.Body.datos | Where-Object { $_.categoriaId -ne $categoriaIdA }).Count -eq 0) -and (@($r.Body.datos).Count -ge 1)
+Assert-Verdadero "19. Filtro por categoria devuelve solo esa categoria" ([bool]$soloEsaCategoria)
+
+# 20. B no ve la categoria de A en su listado
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/categorias" -Token $tokenB
+$bVeCategoriaDeA = $r.Body.datos -and ($r.Body.datos | Where-Object { $_.id -eq $categoriaIdA })
+Assert-Verdadero "20. B no ve la categoria de A en su listado" (-not $bVeCategoriaDeA)
+
+# 21. B intenta PUT/DELETE sobre la categoria de A -> 404
+$r = Invoke-Api -Method Put -Url "$BaseUrl/api/inventario/categorias/$categoriaIdA" -Token $tokenB -BodyObj @{ nombre = "Intento de B" }
+Assert-Status "21a. B hace PUT a la categoria de A" 404 $r.Status
+
+$r = Invoke-Api -Method Delete -Url "$BaseUrl/api/inventario/categorias/$categoriaIdA" -Token $tokenB
+Assert-Status "21b. B hace DELETE a la categoria de A" 404 $r.Status
+
+# 22. Estado de stock calculado: NORMAL, STOCK_BAJO y SIN_STOCK
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos/$productoIdA" -Token $tokenA
+Assert-Verdadero "22a. Producto con stock normal -> estado NORMAL" ($r.Body.datos.estado -eq "NORMAL") "(obtuvo: '$($r.Body.datos.estado)')"
+
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenA -BodyObj @{
+    nombre = "Producto Stock Bajo $sufijo"; precioCompra = 1000; precioVenta = 2000; stockActual = 3; stockMinimo = 5
+}
+Assert-Verdadero "22b. Producto con stock <= minimo -> estado STOCK_BAJO" ($r.Body.datos.estado -eq "STOCK_BAJO") "(obtuvo: '$($r.Body.datos.estado)')"
+
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenA -BodyObj @{
+    nombre = "Producto Sin Stock $sufijo"; precioCompra = 1000; precioVenta = 2000; stockActual = 0; stockMinimo = 5
+}
+Assert-Verdadero "22c. Producto con stock 0 -> estado SIN_STOCK" ($r.Body.datos.estado -eq "SIN_STOCK") "(obtuvo: '$($r.Body.datos.estado)')"
 
 # --- Resumen ---
 Write-Host ""

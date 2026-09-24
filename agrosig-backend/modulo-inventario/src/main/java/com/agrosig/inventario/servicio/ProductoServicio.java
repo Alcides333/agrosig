@@ -6,7 +6,7 @@ import java.util.List;
 
 public interface ProductoServicio {
     ProductoRespuestaDto crear(ProductoRequestDto dto, Long usuarioId);
-    List<ProductoRespuestaDto> listarTodos(Long usuarioId);
+    List<ProductoRespuestaDto> listarTodos(Long usuarioId, String search, Long categoriaId);
     List<ProductoRespuestaDto> listarConStockBajo(Long usuarioId);
     ProductoRespuestaDto obtenerPorId(Long id, Long usuarioId);
     ProductoRespuestaDto actualizar(Long id, ProductoRequestDto dto, Long usuarioId);

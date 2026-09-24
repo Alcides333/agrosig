@@ -19,7 +19,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email.trim() || !contrasena.trim()) {
-      Alert.alert('Campos requeridos', 'Por favor ingresa tu correo y contrasena.');
+      Alert.alert('Campos requeridos', 'Por favor ingresa tu correo y contraseña.');
       return;
     }
     try {
@@ -29,7 +29,7 @@ export default function LoginScreen() {
       router.replace('/(app)/dashboard');
     } catch (error: unknown) {
       const axiosError = error as { response?: { data?: { mensaje?: string } } };
-      const mensaje = axiosError?.response?.data?.mensaje || 'Correo o contrasena incorrectos.';
+      const mensaje = axiosError?.response?.data?.mensaje || 'Correo o contraseña incorrectos.';
       Alert.alert('Error al ingresar', mensaje);
     } finally {
       setLoading(false);
@@ -47,14 +47,14 @@ export default function LoginScreen() {
           <MaterialCommunityIcons name="leaf" size={40} color={Colors.accent} />
         </View>
         <Text style={styles.appName}>AgroSIG</Text>
-        <Text style={styles.subtitle}>Gestion de Inventario Agricola</Text>
+        <Text style={styles.subtitle}>Gestión de Inventario Agropecuario</Text>
       </View>
 
       {/* Formulario */}
       <View style={styles.form}>
         <AppInput
           iconName="email-outline"
-          placeholder="Correo electronico"
+          placeholder="Correo electrónico"
           value={email}
           onChangeText={setEmail}
           keyboardType="email-address"
@@ -62,7 +62,7 @@ export default function LoginScreen() {
         />
         <AppInput
           iconName="lock-outline"
-          placeholder="Contrasena"
+          placeholder="Contraseña"
           value={contrasena}
           onChangeText={setContrasena}
           isPassword
@@ -75,7 +75,15 @@ export default function LoginScreen() {
           style={styles.button}
         />
         <TouchableOpacity style={styles.forgotPassword}>
-          <Text style={styles.forgotText}>Olvide mi contrasena</Text>
+          <Text style={styles.forgotText}>Olvidé mi contraseña</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.registerLink}
+          onPress={() => router.push('/(auth)/registro')}
+        >
+          <Text style={styles.registerText}>
+            ¿No tienes cuenta? <Text style={styles.registerTextBold}>Regístrate</Text>
+          </Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -128,5 +136,17 @@ const styles = StyleSheet.create({
   forgotText: {
     fontSize: Typography.fontSizeMD,
     color: Colors.textSecondary,
+  },
+  registerLink: {
+    alignItems: 'center',
+    marginTop: Spacing.md,
+  },
+  registerText: {
+    fontSize: Typography.fontSizeMD,
+    color: Colors.textSecondary,
+  },
+  registerTextBold: {
+    color: Colors.primary,
+    fontWeight: Typography.fontWeightSemibold,
   },
 });

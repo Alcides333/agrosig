@@ -15,6 +15,8 @@ public class ProductoRespuestaDto {
     private Integer stockActual;
     private Integer stockMinimo;
     private String unidadMedida;
-    private boolean stockBajo;
+    private String estado;
+    private Long categoriaId;
+    private String categoriaNombre;
     private boolean activo;
 }

@@ -27,7 +27,7 @@ public class AuthServicioImpl implements AuthServicio {
     @Override
     public AuthRespuestaDto registrar(RegistroRequestDto dto) {
         if (usuarioRepositorio.existsByEmail(dto.getEmail())) {
-            throw new NegocioException("Ya existe un usuario registrado con el email: " + dto.getEmail());
+            throw new NegocioException("Este correo ya tiene una cuenta registrada");
         }
         Usuario usuario = UsuarioMapper.toEntidad(dto, passwordEncoder.encode(dto.getContrasena()));
         usuarioRepositorio.save(usuario);

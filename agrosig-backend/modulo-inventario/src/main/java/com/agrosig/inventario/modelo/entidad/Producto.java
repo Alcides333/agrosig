@@ -44,4 +44,7 @@ public class Producto {
 
     @Column(name = "usuario_id", nullable = false)
     private Long usuarioId;
+
+    @Column(name = "categoria_id")
+    private Long categoriaId;
 }

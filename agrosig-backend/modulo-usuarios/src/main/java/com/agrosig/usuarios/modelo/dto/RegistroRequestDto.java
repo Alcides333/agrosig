@@ -18,7 +18,7 @@ public class RegistroRequestDto {
 
     // contrasena
     @NotBlank(message = "La contrasena es obligatoria")
-    @Size(min = 6, message = "La contrasena debe tener al menos 6 caracteres")
+    @Size(min = 8, message = "La contrasena debe tener al menos 8 caracteres")
     private String contrasena;
 
     /// nombre del negocio

@@ -3,6 +3,13 @@ export interface LoginRequest {
   contrasena: string;
 }
 
+export interface RegistroRequest {
+  nombre: string;
+  email: string;
+  contrasena: string;
+  nombreNegocio?: string;
+}
+
 export interface AuthResponse {
   token: string;
   tipo: string;

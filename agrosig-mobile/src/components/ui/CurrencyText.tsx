@@ -1,9 +1,9 @@
 import React from 'react';
-import { Text, TextStyle } from 'react-native';
+import { Text, TextStyle, StyleProp } from 'react-native';
 
 interface CurrencyTextProps {
   amount: number;
-  style?: TextStyle;
+  style?: StyleProp<TextStyle>;
 }
 
 // Formatea numero como pesos colombianos: 145000 -> $145.000

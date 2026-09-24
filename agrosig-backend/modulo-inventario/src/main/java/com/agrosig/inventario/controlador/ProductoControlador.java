@@ -58,9 +58,11 @@ public class ProductoControlador {
      * @return {@code 200 OK} con la lista de productos
      */
     @GetMapping
-    public ResponseEntity<ApiRespuesta<List<ProductoRespuestaDto>>> listar() {
+    public ResponseEntity<ApiRespuesta<List<ProductoRespuestaDto>>> listar(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Long categoriaId) {
         return ResponseEntity.ok(ApiRespuesta.exitoso("Productos obtenidos",
-                productoServicio.listarTodos(usuarioAutenticado.obtenerId())));
+                productoServicio.listarTodos(usuarioAutenticado.obtenerId(), search, categoriaId)));
     }
 
     /**

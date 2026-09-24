@@ -26,4 +26,6 @@ public class ProductoRequestDto {
     private Integer stockMinimo;
 
     private String unidadMedida;
+
+    private Long categoriaId;
 }
