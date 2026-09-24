@@ -35,6 +35,7 @@ AgroSIG es un sistema de gestión e inventario para micronegocios agropecuarios 
 
 - **Trabaja por bloques** (`docs/PLAN_DESARROLLO.md`). Al terminar cada bloque: compila backend, corre el smoke test, verifica la app, haz commit y actualiza `docs/PROGRESO.md` (qué se hizo, qué se probó, pendientes). Luego detente y reporta.
 - **Cada bloque nuevo agrega pruebas unitarias JUnit 5 + Mockito** de las reglas de negocio de los servicios que toca, además del smoke test. Objetivo de cobertura: ≥70% en la capa de servicio por módulo (RNF-MAN-02), medido con JaCoCo una vez configurado (bloque de pruebas retroactivas).
+- **Antes de cada commit de bloque, ejecuta el subagente `revisor`** (`.claude/agents/revisor.md`) sobre el diff y corrige los hallazgos críticos antes de confirmar el commit. Skills de referencia para construir el bloque: `.claude/skills/modulo-backend/`, `.claude/skills/pantalla-movil/`, `.claude/skills/rendimiento/`.
 - **Commits** en español con formato convencional: `feat(ventas): registrar venta a crédito con creación de crédito`.
 - **Flyway:** nunca edites una migración ya existente; siempre crea una nueva versión. `ddl-auto` en `validate` (o `none`), nunca `update`/`create`.
 - **No actualices versiones** de Java, Spring Boot, Expo, React Native ni dependencias existentes. No agregues librerías salvo que sea imprescindible (y dilo).

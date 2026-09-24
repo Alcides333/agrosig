@@ -15,6 +15,9 @@ agrosig-mobile/android/
 agrosig-mobile/ios/
 agrosig-mobile/.env
 
+# ===== CLAUDE CODE (config local, no del proyecto) =====
+.claude/settings.local.json
+
 # ===== SISTEMA =====
 .DS_Store
 Thumbs.db

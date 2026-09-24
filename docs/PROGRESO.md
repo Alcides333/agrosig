@@ -151,6 +151,22 @@ Ya no hay fecha límite de demo. `CLAUDE.md` se limpió del objetivo/alcance/pla
 
 **Smoke test:** ampliado a 51 casos (48 anteriores + 3 nuevos: `periodo=hoy`/`semana`/`mes` incluyen la venta a crédito recién creada, verificando el cableado end-to-end — el borde exacto de calendario ya lo cubren los tests unitarios con reloj fijo). Corrido dos veces seguidas: **51/51 en ambas corridas**, exit code 0.
 
+## Infraestructura de calidad (skills, subagente revisor, hook de pre-commit)
+
+**Qué se hizo:**
+- `.claude/skills/modulo-backend/SKILL.md`, `.claude/skills/pantalla-movil/SKILL.md`, `.claude/skills/rendimiento/SKILL.md` — cada una deriva el procedimiento del código real de los bloques 1-4 (no de ejemplos genéricos), y remiten a `CLAUDE.md` en vez de repetirlo (piden explícitamente la sección "Experiencia de uso para el campo" por referencia, no copiada).
+- `.claude/agents/revisor.md` — subagente de solo lectura (`Read, Grep, Glob, Bash, ReportFindings`) que revisa el diff de un bloque contra los patrones reales del proyecto (aislamiento multi-tenant primero, luego OWASP, transacciones, zona horaria, códigos HTTP, rendimiento, cobertura de pruebas, migraciones, ortografía) y entrega hallazgos con `ReportFindings`, priorizados, sin modificar nada.
+- `CLAUDE.md`: nueva regla en "Reglas de trabajo" — correr el subagente `revisor` antes de cada commit de bloque y corregir los hallazgos críticos.
+- `scripts/hooks/pre-commit` (versionado, `chmod +x`): corre `mvn test` en `agrosig-backend` y `npx tsc --noEmit` en `agrosig-mobile`; bloquea el commit (exit 1) si cualquiera falla. **Instalación (una vez, manual — no se activó automáticamente):**
+  ```
+  git config core.hooksPath scripts/hooks
+  ```
+- **Se corrigieron los 3 errores de TypeScript preexistentes en `storage.ts`** (`localStorage` sin guard de tipos, documentados desde `docs/ESTADO_ACTUAL.md` y pendientes desde el bloque 2) — fue necesario para que el hook de `tsc --noEmit` fuera funcional desde el primer commit y no bloqueara todo permanentemente. Se agregó una declaración ambiental mínima (`declare const localStorage: {...}`) en vez de habilitar la lib `"dom"` completa en `tsconfig.json` (evita traer todos los globals del navegador a una app React Native). `npx tsc --noEmit` en el proyecto completo: **cero errores**, por primera vez.
+
+**Qué se probó (real):**
+- El hook se corrió directamente dos veces: una en el estado limpio actual (`mvn test` + `tsc --noEmit`, ambos OK, exit 0) y otra con un archivo Java deliberadamente roto agregado temporalmente (`RotoTemporal.java`, borrado inmediatamente después) — confirmó que bloquea con exit 1 y un mensaje claro antes de llegar a `tsc`. No se instaló (`git config core.hooksPath`) en esta sesión; queda como paso manual del usuario.
+- No se corrió el subagente `revisor` todavía sobre un diff real (se acaba de crear) — se usará a partir del próximo bloque, según la nueva regla de `CLAUDE.md`.
+
 ## Verificación manual pendiente (celular, no se pudo probar interactivamente desde aquí)
 
 1. **Login → Registro:** desde el login, tocar "¿No tienes cuenta? Regístrate", llenar el formulario (probar un correo repetido para ver el mensaje exacto en el campo, y una contraseña de menos de 8 caracteres), confirmar que registra y entra directo al dashboard.

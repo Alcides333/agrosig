@@ -1,0 +1,34 @@
+#!/bin/sh
+# Pre-commit de AgroSIG: compila el backend, corre sus pruebas, y valida
+# tipos del movil con tsc. Bloquea el commit si algo falla.
+#
+# Instalacion (una sola vez, desde la raiz del repo):
+#   git config core.hooksPath scripts/hooks
+#
+# Windows: Git for Windows corre este script con el sh que trae MSYS2, no
+# hace falta nada mas (no uses PowerShell aqui).
+
+set -u
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT" || exit 1
+
+echo "[pre-commit] Backend: compilando y corriendo pruebas (mvn test)..."
+(cd agrosig-backend && mvn -q test)
+if [ $? -ne 0 ]; then
+  echo "[pre-commit] FALLO: el backend no compila o hay pruebas en rojo. Commit bloqueado."
+  echo "[pre-commit] Corre 'cd agrosig-backend && mvn test' para ver el detalle."
+  exit 1
+fi
+echo "[pre-commit] Backend OK."
+
+echo "[pre-commit] Movil: verificando tipos (tsc --noEmit)..."
+(cd agrosig-mobile && npx tsc --noEmit)
+if [ $? -ne 0 ]; then
+  echo "[pre-commit] FALLO: hay errores de TypeScript. Commit bloqueado."
+  echo "[pre-commit] Corre 'cd agrosig-mobile && npx tsc --noEmit' para ver el detalle."
+  exit 1
+fi
+echo "[pre-commit] Movil OK."
+
+echo "[pre-commit] Backend y movil en verde. Continuando con el commit."
+exit 0

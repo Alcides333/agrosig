@@ -1,6 +1,14 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
+// tsconfig no incluye la lib "dom" (es una app React Native), pero en Platform.OS==='web'
+// el runtime de Expo sí provee el localStorage real del navegador.
+declare const localStorage: {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+};
+
 const TOKEN_KEY = 'agrosig_jwt_token';
 const USER_KEY = 'agrosig_user';
 
