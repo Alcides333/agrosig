@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -20,10 +22,12 @@ import java.util.stream.Collectors;
 public class CreditoServicioImpl implements CreditoServicio {
 
     private final CreditoRepositorio creditoRepositorio;
+    private final Clock clock;
 
     @Override
     public CreditoRespuestaDto crear(CreditoRequestDto dto, Long usuarioId) {
-        Credito credito = creditoRepositorio.save(CreditoMapper.toEntidad(dto, usuarioId));
+        Credito credito = creditoRepositorio.save(
+                CreditoMapper.toEntidad(dto, usuarioId, LocalDateTime.now(clock)));
         return CreditoMapper.toDto(credito);
     }
 

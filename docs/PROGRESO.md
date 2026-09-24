@@ -130,8 +130,26 @@ Se salta por tiempo; se retoma después del bloque 4 si alcanza. No hay pantalla
 - La contraseña de MySQL sigue siendo la misma (`[ver .env]`), ahora fuera del código fuente pero sin rotar. Fuera de alcance de esta noche.
 - **Paginación de `GET /api/inventario/productos`:** el spec de `AgroSIG_API_REST.md` documenta `Pageable` (page/size/content/totalElements); se mantuvo la lista plana existente por simplicidad, ya que CLAUDE.md no la exige para este bloque. Revisar si el catálogo de productos crece mucho para la demo.
 - **`GET /api/inventario/productos/{id}`** ya existía desde el bloque 1 (se agregó ahí para el chequeo de dueño), así que ya cumple el pendiente que listaba CLAUDE.md item 16 para este bloque.
-- **Criterio de "semana"/"mes" en `?periodo=`:** el spec no define el corte exacto; se usó ventana móvil (últimos 7 y 30 días respectivamente) en vez de semana/mes calendario. Documentado aquí; ajustar si el usuario prefiere semana/mes calendario para la demo.
-- **Bloque 3 (Compras) saltado por decisión explícita del usuario** — la pantalla de registrar compra sigue siendo una maqueta sin conectar.
+- **Bloque 3 (Compras) saltado por decisión explícita del usuario, retomado como bloque (b) de `docs/PLAN_DESARROLLO.md`** — la pantalla de registrar compra sigue siendo una maqueta sin conectar.
+
+## Cambio de fase: sin demo, plan de desarrollo completo
+
+Ya no hay fecha límite de demo. `CLAUDE.md` se limpió del objetivo/alcance/plan de la noche específicos del congreso CONASIE (conservando decisiones técnicas, reglas de trabajo, convenciones, automatización, datos de demo y experiencia de uso), y se agregó la regla de pruebas unitarias JUnit 5 + Mockito por bloque (RNF-MAN-02, ≥70% en capa de servicio). Nuevo `docs/PLAN_DESARROLLO.md` con el desarrollo completo en bloques (a)-(l), derivados de `docs/docs-md/` real (compras/proveedores, créditos/cartera, dashboard, reportes PDF, offline, push, seguridad/rendimiento, despliegue).
+
+**Fix de zona horaria de raíz (`America/Bogota`), no solo en el filtro de período:**
+- Se confirmó por búsqueda que había 8 llamadas a `LocalDateTime.now()`/`LocalDate.now()` en 5 archivos del backend, todas usando la zona por defecto de la JVM, sin ninguna referencia explícita a `America/Bogota` en el código (a pesar de que la convención ya estaba escrita en CLAUDE.md).
+- Nuevo bean `Clock` (`RelojConfig`, `modulo-compartido`, `Clock.system(ZoneId.of("America/Bogota"))`), inyectado por constructor en `VentaServicioImpl`, `CreditoServicioImpl`, `JwtAuthenticationEntryPoint` y `AccesoDenegadoHandler`. `CreditoMapper.toEntidad` ahora recibe `ahora` como parámetro en vez de llamar `LocalDateTime.now()` internamente (sigue siendo un mapper estático puro).
+- `ApiRespuesta.timestamp` cambió de `LocalDateTime` a `Instant` (estándar para timestamps de API, no depende de zona) — así no hace falta inyectar nada en un DTO plano.
+- **No se agregó `hibernate.jdbc.time_zone`** (riesgo de doble ajuste con los `LocalDateTime` ya calculados en hora Colombia). En su lugar, `TimeZone.setDefault(TimeZone.getTimeZone("America/Bogota"))` como primera línea de `main()` en `AgroSigApplication.java`, más `spring.jackson.time-zone=America/Bogota`.
+- `spring-boot-starter-test` (JUnit 5 + Mockito) se declaró una sola vez en el `pom.xml` raíz (bajo `<dependencies>`, no `<dependencyManagement>`) para que los 7 módulos lo hereden automáticamente — primera vez que se agrega al proyecto.
+
+**`?periodo=` del historial de ventas pasa a ser de calendario, no ventana móvil:** `semana` ahora es el lunes de la semana actual (`TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)`), `mes` es el día 1 del mes actual (`withDayOfMonth(1)`), ambos calculados con el `Clock` en `America/Bogota`. Reemplaza la ventana móvil de 7/30 días del bloque 4.
+
+**Pruebas unitarias nuevas — primera vez que se agregan al proyecto:** `VentaServicioImplTest` (JUnit 5 + Mockito), 4 casos con `Clock.fixed(...)` capturando el argumento `desde` vía `ArgumentCaptor`: domingo por la noche → lunes de esa misma semana; lunes a las 00:00 → ese mismo lunes (borde inclusive); cualquier día del mes → día 1 de ese mes; último día del mes a las 23:59 → día 1 de ese mismo mes (no el siguiente). **Los 4 pasan** (`mvn test` en `modulo-ventas`: `Tests run: 4, Failures: 0, Errors: 0`).
+
+**Verificación empírica real (no asumida):** con el backend corriendo, se registró una venta real contra `agrosig_db` y se consultó directamente con el cliente `mysql`. Hora del sistema al registrar: `2026-09-24 14:44:34`. `fechaVenta` en la respuesta de la API: `2026-09-24T14:44:34.5762411`. Valor guardado en `ventas.fecha_venta` (consultado con `mysql`): **`2026-09-24 14:44:34.576241`** — coincide exactamente, sin desfase. Nota honesta: esta máquina ya tenía configurada la zona del sistema operativo en `SA Pacific Standard Time` (UTC-05:00, mismo offset que Bogotá todo el año, sin horario de verano), así que esta prueba confirma que el fix no introduce un doble ajuste ni rompe nada — no prueba por sí sola que existiera un desfase real antes del fix en esta máquina en particular. La corrección de fondo (independencia de la zona por defecto del sistema operativo donde corra el servidor, relevante para el despliegue en la nube del bloque (k)) queda demostrada por los 4 tests unitarios con reloj fijo, no por esta única corrida.
+
+**Smoke test:** ampliado a 51 casos (48 anteriores + 3 nuevos: `periodo=hoy`/`semana`/`mes` incluyen la venta a crédito recién creada, verificando el cableado end-to-end — el borde exacto de calendario ya lo cubren los tests unitarios con reloj fijo). Corrido dos veces seguidas: **51/51 en ambas corridas**, exit code 0.
 
 ## Verificación manual pendiente (celular, no se pudo probar interactivamente desde aquí)
 
@@ -144,6 +162,4 @@ Se salta por tiempo; se retoma después del bloque 4 si alcanza. No hay pantalla
 
 ## Pendientes / siguiente bloque
 
-- Bloque 3 (Compras y proveedores) sigue pendiente — se saltó por decisión del usuario, retomar si alcanza el tiempo.
-- Bloque 5 (Créditos: cartera con total, detalle, abonos, job de vencidos) no se ha iniciado.
-- Limpiar (o no) los usuarios/productos/créditos/clientes de prueba del smoke test en `agrosig_db` — pendiente de decisión del usuario; ya se acordó que el bloque 7 tendrá `scripts/limpiar-smoke.ps1` para esto.
+Ver `docs/PLAN_DESARROLLO.md` para el orden completo. Próximo: bloque (a), correcciones de la prueba manual en celular (pendiente de que el usuario pase la lista de hallazgos) + `scripts/limpiar-smoke.ps1` (borrar solo usuarios `smoketest*`/`verificar_zona_*` y sus datos de `agrosig_db` — sigue sin hacerse, incluye ahora también el usuario de verificación de zona horaria de este bloque).

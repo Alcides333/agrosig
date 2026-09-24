@@ -260,6 +260,18 @@ $r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
 $creditoAuto = $r.Body.datos | Where-Object { $_.ventaId -eq $ventaCreditoId }
 Assert-Verdadero "27c. Se creo un credito automatico con el monto correcto" ($creditoAuto -and ($creditoAuto.montoTotal -eq $totalVentaCredito)) "(obtuvo: $($creditoAuto.montoTotal), esperado: $totalVentaCredito)"
 
+# 27d-f. periodo=hoy/semana/mes deben incluir la venta recien creada (cableado end-to-end;
+# el borde exacto del calendario ya lo cubre VentaServicioImplTest con reloj fijo, no esto)
+foreach ($periodoCheck in @(
+    @{ nombre = "27d"; periodo = "hoy" },
+    @{ nombre = "27e"; periodo = "semana" },
+    @{ nombre = "27f"; periodo = "mes" }
+)) {
+    $r = Invoke-Api -Method Get -Url "$BaseUrl/api/ventas?periodo=$($periodoCheck.periodo)" -Token $tokenA
+    $incluyeVenta = $r.Body.datos -and ($r.Body.datos | Where-Object { $_.id -eq $ventaCreditoId })
+    Assert-Verdadero "$($periodoCheck.nombre). periodo=$($periodoCheck.periodo) incluye la venta de hoy" ([bool]$incluyeVenta)
+}
+
 # 28. B no puede anular la venta de A
 $r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaContadoId/anular" -Token $tokenB
 Assert-Status "28. B intenta anular la venta de A" 404 $r.Status

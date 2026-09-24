@@ -19,8 +19,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +39,7 @@ public class VentaServicioImpl implements VentaServicio {
     private final ProductoRepositorio productoRepositorio;
     private final ClienteRepositorio clienteRepositorio;
     private final CreditoRepositorio creditoRepositorio;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -55,7 +59,7 @@ public class VentaServicioImpl implements VentaServicio {
         BigDecimal total = BigDecimal.ZERO;
 
         Venta venta = Venta.builder()
-                .fechaVenta(LocalDateTime.now())
+                .fechaVenta(LocalDateTime.now(clock))
                 .nombreCliente(cliente != null ? cliente.getNombre() : dto.getNombreCliente())
                 .clienteId(cliente != null ? cliente.getId() : null)
                 .tipoPago(tipoPago)
@@ -100,8 +104,8 @@ public class VentaServicioImpl implements VentaServicio {
                     .nombreCliente(cliente.getNombre())
                     .telefonoCliente(cliente.getTelefono())
                     .montoTotal(total)
-                    .fechaCredito(LocalDateTime.now())
-                    .fechaVencimiento(LocalDate.now().plusDays(dias))
+                    .fechaCredito(LocalDateTime.now(clock))
+                    .fechaVencimiento(LocalDate.now(clock).plusDays(dias))
                     .ventaId(venta.getId())
                     .clienteId(cliente.getId())
                     .usuarioId(usuarioId)
@@ -162,11 +166,11 @@ public class VentaServicioImpl implements VentaServicio {
         if (periodo == null || periodo.isBlank()) {
             return null;
         }
-        LocalDate hoy = LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
         return switch (periodo.toLowerCase()) {
             case "hoy" -> hoy.atStartOfDay();
-            case "semana" -> hoy.minusDays(6).atStartOfDay();
-            case "mes" -> hoy.minusDays(29).atStartOfDay();
+            case "semana" -> hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay();
+            case "mes" -> hoy.withDayOfMonth(1).atStartOfDay();
             default -> null;
         };
     }

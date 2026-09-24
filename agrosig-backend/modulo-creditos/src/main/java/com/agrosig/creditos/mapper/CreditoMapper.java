@@ -8,13 +8,13 @@ import java.time.LocalDateTime;
 
 public class CreditoMapper {
 
-    public static Credito toEntidad(CreditoRequestDto dto, Long usuarioId) {
+    public static Credito toEntidad(CreditoRequestDto dto, Long usuarioId, LocalDateTime ahora) {
         return Credito.builder()
                 .nombreCliente(dto.getNombreCliente())
                 .telefonoCliente(dto.getTelefonoCliente())
                 .montoTotal(dto.getMontoTotal())
                 .montoPagado(BigDecimal.ZERO)
-                .fechaCredito(LocalDateTime.now())
+                .fechaCredito(ahora)
                 .fechaVencimiento(dto.getFechaVencimiento())
                 .descripcion(dto.getDescripcion())
                 .ventaId(dto.getVentaId())
