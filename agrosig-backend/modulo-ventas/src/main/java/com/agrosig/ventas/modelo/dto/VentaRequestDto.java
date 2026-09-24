@@ -8,6 +8,10 @@ import java.util.List;
 public class VentaRequestDto {
     private String nombreCliente;
 
+    private Long clienteId;
+
+    private Integer diasParaPagar;
+
     @NotNull(message = "El tipo de pago es obligatorio")
     private String tipoPago;
 

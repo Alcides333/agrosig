@@ -1,3 +1,6 @@
+export type EstadoVenta = 'ACTIVA' | 'ANULADA';
+export type TipoPago = 'CONTADO' | 'CREDITO';
+
 export interface ItemVentaRequest {
   productoId: number;
   cantidad: number;
@@ -5,7 +8,9 @@ export interface ItemVentaRequest {
 
 export interface VentaRequest {
   nombreCliente?: string;
-  tipoPago: 'CONTADO' | 'CREDITO';
+  clienteId?: number;
+  diasParaPagar?: number;
+  tipoPago: TipoPago;
   items: ItemVentaRequest[];
 }
 
@@ -21,7 +26,11 @@ export interface VentaResponse {
   id: number;
   fechaVenta: string;
   nombreCliente: string | null;
+  clienteId: number | null;
   totalVenta: number;
-  tipoPago: string;
+  tipoPago: TipoPago;
+  estado: EstadoVenta;
   items: ItemVentaResponse[];
 }
+
+export type Periodo = 'hoy' | 'semana' | 'mes';

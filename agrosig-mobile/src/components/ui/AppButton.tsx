@@ -17,7 +17,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
   const bgColor = variant === 'primary' ? Colors.primary
     : variant === 'secondary' ? Colors.accent
     : 'transparent';
-  const textColor = variant === 'secondary' ? Colors.primary : Colors.textOnDark;
+  const textColor = variant === 'secondary' || variant === 'outline' ? Colors.primary : Colors.textOnDark;
   const borderColor = variant === 'outline' ? Colors.primary : 'transparent';
 
   return (

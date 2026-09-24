@@ -175,11 +175,10 @@ export default function InventarioScreen() {
             renderItem={({ item }) => {
               const estado = ESTADO_INFO[item.estado];
               return (
-                <TouchableOpacity
-                  onPress={() => router.push(`/(app)/producto/formulario?id=${item.id}`)}
-                  onLongPress={() => handleDesactivar(item)}
-                >
-                  <AppCard style={styles.card}>
+                <AppCard style={styles.card}>
+                  <TouchableOpacity
+                    onPress={() => router.push(`/(app)/producto/formulario?id=${item.id}`)}
+                  >
                     <View style={styles.cardRow}>
                       <View style={styles.cardIcon}>
                         <MaterialCommunityIcons name="package-variant" size={22} color={Colors.primary} />
@@ -213,8 +212,12 @@ export default function InventarioScreen() {
                         </View>
                       )}
                     </View>
-                  </AppCard>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.desactivarBtn} onPress={() => handleDesactivar(item)}>
+                    <MaterialCommunityIcons name="close-circle-outline" size={18} color={Colors.danger} />
+                    <Text style={styles.desactivarTexto}>Desactivar</Text>
+                  </TouchableOpacity>
+                </AppCard>
               );
             }}
           />
@@ -267,4 +270,10 @@ const styles = StyleSheet.create({
   priceValue: { fontSize: Typography.fontSizeMD, fontWeight: Typography.fontWeightSemibold, color: Colors.textPrimary },
   lowStockWarning: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   lowStockText: { fontSize: Typography.fontSizeXS },
+  desactivarBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    marginTop: Spacing.sm, paddingTop: Spacing.sm, height: 44,
+    borderTopWidth: 1, borderTopColor: Colors.border,
+  },
+  desactivarTexto: { color: Colors.danger, fontSize: Typography.fontSizeSM, fontWeight: Typography.fontWeightMedium },
 });

@@ -34,10 +34,22 @@ public class Venta {
     @Column(name = "usuario_id", nullable = false)
     private Long usuarioId;
 
+    @Column(name = "cliente_id")
+    private Long clienteId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private EstadoVenta estado = EstadoVenta.ACTIVA;
+
     @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private List<ItemVenta> items;
 
     public enum TipoPago {
         CONTADO, CREDITO
+    }
+
+    public enum EstadoVenta {
+        ACTIVA, ANULADA
     }
 }

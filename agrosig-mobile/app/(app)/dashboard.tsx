@@ -26,6 +26,7 @@ const acciones = [
   { label: 'Registrar\nVenta', icon: 'cart-outline', route: '/(app)/venta/registrar' },
   { label: 'Registrar\nCompra', icon: 'truck-delivery-outline', route: '/(app)/compra/registrar' },
   { label: 'Ver\nInventario', icon: 'clipboard-list-outline', route: '/(app)/inventario' },
+  { label: 'Historial de\nVentas', icon: 'receipt', route: '/(app)/venta/historial' },
   { label: 'Reportes', icon: 'chart-bar', route: '/(app)/reportes' },
 ];
 

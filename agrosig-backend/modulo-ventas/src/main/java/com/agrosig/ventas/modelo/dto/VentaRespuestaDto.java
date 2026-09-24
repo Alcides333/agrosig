@@ -12,8 +12,10 @@ public class VentaRespuestaDto {
     private Long id;
     private LocalDateTime fechaVenta;
     private String nombreCliente;
+    private Long clienteId;
     private BigDecimal totalVenta;
     private String tipoPago;
+    private String estado;
     private List<ItemVentaRespuestaDto> items;
 
     @Data

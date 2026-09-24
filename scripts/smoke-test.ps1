@@ -210,6 +210,97 @@ $r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $to
 }
 Assert-Verdadero "22c. Producto con stock 0 -> estado SIN_STOCK" ($r.Body.datos.estado -eq "SIN_STOCK") "(obtuvo: '$($r.Body.datos.estado)')"
 
+# ===== Bloque 4: ventas =====
+
+# 23. A crea un producto dedicado para las pruebas de venta (stock=10)
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenA -BodyObj @{
+    nombre = "Producto Venta Test $sufijo"; precioCompra = 3000; precioVenta = 5000; stockActual = 10; stockMinimo = 2
+}
+Assert-Status "23. A crea producto para pruebas de venta" 201 $r.Status
+$productoVentaId = $r.Body.datos.id
+
+# 24. A vende de contado 3 unidades -> 201, stock baja a 7
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenA -BodyObj @{
+    tipoPago = "CONTADO"; items = @(@{ productoId = $productoVentaId; cantidad = 3 })
+}
+Assert-Status "24a. A vende de contado" 201 $r.Status
+$ventaContadoId = $r.Body.datos.id
+
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos/$productoVentaId" -Token $tokenA
+Assert-Verdadero "24b. Stock baja correctamente tras venta contado (10-3=7)" ($r.Body.datos.stockActual -eq 7) "(obtuvo: $($r.Body.datos.stockActual))"
+
+# 25. A intenta vender mas de lo disponible -> 409, y el stock no cambia (rollback)
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenA -BodyObj @{
+    tipoPago = "CONTADO"; items = @(@{ productoId = $productoVentaId; cantidad = 999 })
+}
+Assert-Status "25a. Venta con stock insuficiente" 409 $r.Status
+
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos/$productoVentaId" -Token $tokenA
+Assert-Verdadero "25b. Stock no cambio tras venta rechazada (rollback)" ($r.Body.datos.stockActual -eq 7) "(obtuvo: $($r.Body.datos.stockActual))"
+
+# 26. Venta a credito sin cliente -> 409
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenA -BodyObj @{
+    tipoPago = "CREDITO"; items = @(@{ productoId = $productoVentaId; cantidad = 1 })
+}
+Assert-Status "26. Venta a credito sin cliente" 409 $r.Status
+
+# 27. A crea un cliente y vende a credito con el
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/clientes" -Token $tokenA -BodyObj @{ nombre = "Cliente Venta Test $sufijo"; telefono = "3000000000" }
+Assert-Status "27a. A crea un cliente" 201 $r.Status
+$clienteVentaId = $r.Body.datos.id
+
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenA -BodyObj @{
+    tipoPago = "CREDITO"; clienteId = $clienteVentaId; items = @(@{ productoId = $productoVentaId; cantidad = 2 })
+}
+Assert-Status "27b. A vende a credito con cliente" 201 $r.Status
+$ventaCreditoId = $r.Body.datos.id
+$totalVentaCredito = $r.Body.datos.totalVenta
+
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
+$creditoAuto = $r.Body.datos | Where-Object { $_.ventaId -eq $ventaCreditoId }
+Assert-Verdadero "27c. Se creo un credito automatico con el monto correcto" ($creditoAuto -and ($creditoAuto.montoTotal -eq $totalVentaCredito)) "(obtuvo: $($creditoAuto.montoTotal), esperado: $totalVentaCredito)"
+
+# 28. B no puede anular la venta de A
+$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaContadoId/anular" -Token $tokenB
+Assert-Status "28. B intenta anular la venta de A" 404 $r.Status
+
+# 29. A anula su venta de contado -> el stock vuelve a 10
+$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaContadoId/anular" -Token $tokenA
+Assert-Status "29a. A anula su venta de contado" 200 $r.Status
+
+# Nota: entre el paso 24 y este, el paso 27b ya vendió 2 unidades más del mismo producto a crédito
+# (7 - 2 = 5), así que anular la venta de contado (+3) debe dejar el stock en 8, no en 10.
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos/$productoVentaId" -Token $tokenA
+Assert-Verdadero "29b. Stock revertido tras anular (5+3=8)" ($r.Body.datos.stockActual -eq 8) "(obtuvo: $($r.Body.datos.stockActual))"
+
+# 30. Anular la misma venta otra vez -> 409
+$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaContadoId/anular" -Token $tokenA
+Assert-Status "30. Anular una venta ya anulada" 409 $r.Status
+
+# 31. Abonar al credito de la venta a credito, luego intentar anular esa venta -> 409 con mensaje exacto
+$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/creditos/$($creditoAuto.id)/pago?monto=1000" -Token $tokenA
+Assert-Status "31a. A abona al credito de la venta a credito" 200 $r.Status
+
+$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaCreditoId/anular" -Token $tokenA
+Assert-Status "31b. Anular venta con abonos" 409 $r.Status
+$mensajeAbonos = "Esta venta tiene abonos registrados; gestiona el cr$([char]0x00E9)dito primero"
+Assert-Verdadero "31c. Mensaje exacto de venta con abonos" ($r.Body.mensaje -eq $mensajeAbonos) "(obtuvo: '$($r.Body.mensaje)')"
+
+# 32. Otra venta a credito SIN abonos: al anularla, el credito debe pasar a ANULADO
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenA -BodyObj @{
+    tipoPago = "CREDITO"; clienteId = $clienteVentaId; items = @(@{ productoId = $productoVentaId; cantidad = 1 })
+}
+$ventaCredito2Id = $r.Body.datos.id
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
+$credito2Id = ($r.Body.datos | Where-Object { $_.ventaId -eq $ventaCredito2Id }).id
+
+$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaCredito2Id/anular" -Token $tokenA
+Assert-Status "32a. Anular venta a credito sin abonos" 200 $r.Status
+
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
+$credito2Estado = ($r.Body.datos | Where-Object { $_.id -eq $credito2Id }).estado
+Assert-Verdadero "32b. El credito paso a estado ANULADO" ($credito2Estado -eq "ANULADO") "(obtuvo: '$credito2Estado')"
+
 # --- Resumen ---
 Write-Host ""
 $exitosos = $global:total - $global:fallos

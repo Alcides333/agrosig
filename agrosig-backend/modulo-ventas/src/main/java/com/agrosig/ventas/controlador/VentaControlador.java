@@ -30,14 +30,21 @@ public class VentaControlador {
     }
 
     @GetMapping
-    public ResponseEntity<ApiRespuesta<List<VentaRespuestaDto>>> listar() {
+    public ResponseEntity<ApiRespuesta<List<VentaRespuestaDto>>> listar(
+            @RequestParam(required = false) String periodo) {
         return ResponseEntity.ok(ApiRespuesta.exitoso("Ventas obtenidas",
-                ventaServicio.listarPorUsuario(usuarioAutenticado.obtenerId())));
+                ventaServicio.listarPorUsuario(usuarioAutenticado.obtenerId(), periodo)));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiRespuesta<VentaRespuestaDto>> obtener(@PathVariable Long id) {
         return ResponseEntity.ok(ApiRespuesta.exitoso("Venta encontrada",
                 ventaServicio.obtenerPorId(id, usuarioAutenticado.obtenerId())));
+    }
+
+    @PatchMapping("/{id}/anular")
+    public ResponseEntity<ApiRespuesta<VentaRespuestaDto>> anular(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiRespuesta.exitoso("Venta anulada exitosamente",
+                ventaServicio.anular(id, usuarioAutenticado.obtenerId())));
     }
 }

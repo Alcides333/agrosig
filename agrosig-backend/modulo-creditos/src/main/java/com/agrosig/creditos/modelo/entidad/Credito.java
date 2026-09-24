@@ -51,8 +51,11 @@ public class Credito {
     @Column(name = "usuario_id", nullable = false)
     private Long usuarioId;
 
+    @Column(name = "cliente_id")
+    private Long clienteId;
+
     public enum EstadoCredito {
-        PENDIENTE, PAGADO_PARCIAL, PAGADO_TOTAL, VENCIDO
+        PENDIENTE, PAGADO_PARCIAL, PAGADO_TOTAL, VENCIDO, ANULADO
     }
 
     public BigDecimal getSaldoPendiente() {

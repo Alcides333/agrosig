@@ -13,8 +13,10 @@ public class VentaMapper {
                 .id(v.getId())
                 .fechaVenta(v.getFechaVenta())
                 .nombreCliente(v.getNombreCliente())
+                .clienteId(v.getClienteId())
                 .totalVenta(v.getTotalVenta())
                 .tipoPago(v.getTipoPago().name())
+                .estado(v.getEstado().name())
                 .items(v.getItems().stream().map(VentaMapper::toItemDto).collect(Collectors.toList()))
                 .build();
     }

@@ -90,14 +90,60 @@ Durante la verificación se encontró y corrigió un bug en el propio script (`s
 - **Paginación de `GET /api/inventario/productos`:** el spec de `AgroSIG_API_REST.md` documenta `Pageable` (page/size/content/totalElements); se mantuvo la lista plana existente por simplicidad, ya que CLAUDE.md no la exige para este bloque. Revisar si el catálogo de productos crece mucho para la demo.
 - **`GET /api/inventario/productos/{id}`** ya existía desde el bloque 1 (se agregó ahí para el chequeo de dueño), así que ya cumple el pendiente que listaba CLAUDE.md item 16 para este bloque.
 
+**Ajuste de UX pedido:** además de "mantener presionado" para desactivar un producto en Inventario, se agregó un botón visible "Desactivar" (ícono + texto) en cada tarjeta — un usuario del campo no descubre gestos ocultos.
+
+## Bloque 3 (Compras) — omitido por decisión explícita del usuario
+
+Se salta por tiempo; se retoma después del bloque 4 si alcanza. No hay pantalla de registrar compra conectada todavía (sigue siendo maqueta, como ya documentaba `docs/ESTADO_ACTUAL.md`).
+
+## Bloque 4 — Ventas (contado, crédito, anulación, historial)
+
+**Qué se hizo — backend:**
+- Migración `V4__clientes_y_anulacion_venta.sql` (nueva, no se tocan V1-V3): tabla `clientes` (`usuario_id` NN FK a `usuarios`, `nombre`, `telefono`, `activo`), `ventas.cliente_id` (FK a `clientes`) + `ventas.estado` (`ACTIVA`/`ANULADA`, default `ACTIVA`), `creditos.cliente_id` (FK a `clientes`) y se agregó `ANULADO` al enum nativo `creditos.estado` (regla 6 de CLAUDE.md, vía `ALTER ... MODIFY COLUMN`). Verificada en base temporal (`agrosig_verificacion`, vacía) antes de aplicarla a `agrosig_db`: Flyway aplicó V1-V4 en orden, `ddl-auto=validate` pasó, arranque en 6.4s.
+- `Cliente` nueva entidad mínima (`id`, `usuarioId`, `nombre`, `telefono`, `activo`) dentro de `modulo-creditos` (el módulo dueño de clientes/créditos según el modelo de datos). `ClienteControlador` en `/api/creditos/clientes` (ruta ya prevista en el spec original), con `crear`/`listar` únicamente — CRUD completo (editar cliente, cartera) queda para el bloque 5, que es donde CLAUDE.md lo ubica.
+- **`modulo-ventas` ahora depende de `modulo-creditos`** (permitido explícitamente por la regla 15 de CLAUDE.md: "ventas puede depender de inventario y creditos"; no crea ciclos, `creditos` sigue sin depender de `ventas`).
+- `VentaServicioImpl.registrar`: si `clienteId` viene informado, valida que el cliente pertenezca al usuario (404 si no); una venta `CREDITO` sin cliente responde 409 ("Debes seleccionar un cliente para una venta a crédito (fiado)"). Precio y costo histórico sin cambios respecto al bloque anterior (ya cumplía la regla 4 desde antes). Si la venta es a crédito, se crea automáticamente el `Credito` con `saldo = total`, `clienteId`/`ventaId` enlazados y `fechaVencimiento = hoy + diasParaPagar` (por defecto 30, ajustable desde la app).
+- `VentaServicioImpl.anular` (nuevo, `PATCH /api/ventas/{id}/anular`, `@Transactional`): 404 si la venta no es del usuario; 409 si ya estaba `ANULADA`; si tiene un crédito asociado con `montoPagado > 0`, 409 con el mensaje exacto de la regla 6 de CLAUDE.md ("Esta venta tiene abonos registrados; gestiona el crédito primero") **sin tocar nada** (se revisa antes de mutar cualquier dato); si no tiene abonos, revierte el stock de cada ítem y marca el crédito asociado (si existe) como `ANULADO`.
+- `GET /api/ventas` acepta `?periodo=hoy|semana|mes` (ventanas móviles: hoy = fecha de hoy, semana = últimos 7 días, mes = últimos 30 días — el spec no fija el criterio exacto, se documenta aquí la decisión). `GET /api/ventas/{id}` (ya existía desde el bloque 1) ahora también sirve como el detalle con ítems que pedía este bloque.
+
+**Qué se hizo — móvil:**
+- `src/features/clientes/` (nuevo): tipos y servicio (`listar`, `crear`).
+- `app/(app)/venta/registrar.tsx` (reescrita): buscador de producto con resultados en vivo (filtra la lista ya cargada, sin ida y vuelta al servidor por cada tecla), carrito con varios productos (+/− por producto, quitar, subtotales, total siempre visible arriba de los botones), segmentado Contado/Fiado, selector de cliente existente o formulario de "+ Nuevo cliente" sin salir de la pantalla, días para pagar (default 30) con la fecha límite calculada mostrada como texto. Advierte y bloquea agregar al carrito si la cantidad supera el stock disponible (regla 5 de CLAUDE.md), antes de intentar guardar. Anti doble envío con `AppButton loading`.
+- `app/(app)/venta/historial.tsx` (nuevo): chips de filtro Hoy/Semana/Mes/Todas, lista con `RefreshControl`, estados cargando/vacío/error, ventas anuladas se muestran atenuadas con etiqueta.
+- `app/(app)/venta/[id].tsx` (nuevo): detalle con ítems, badge de tipo de pago y estado, botón "Anular venta" (solo si sigue activa) con `Alert` de confirmación explícita antes de la acción irreversible; si el backend responde 409 (por ejemplo, tiene abonos), se muestra el mensaje exacto del servidor.
+- `dashboard.tsx`: nuevo acceso rápido "Historial de Ventas".
+- `inventario.tsx`: botón visible "Desactivar" (ícono + texto) en cada tarjeta de producto, además del gesto de mantener presionado que ya existía — pedido explícito para que la acción sea descubrible sin gestos ocultos.
+- Se encontraron y corrigieron dos bugs preexistentes de tipos al reutilizar `AppCard` con arrays de estilos (`style={[...]}`): `AppCard.style` estaba tipado como `ViewStyle` en vez de `StyleProp<ViewStyle>` — igual que el bug ya conocido de `CurrencyText`. Arreglarlo de paso también corrigió 2 de los errores de TypeScript preexistentes en `reportes/index.tsx` que estaban documentados como pendientes del bloque 8. También se corrigió `AppButton`: la variante `outline` pintaba el texto en blanco sobre fondo transparente (invisible) porque nunca se había usado antes en la app; ahora usa el color primario, igual que el borde.
+
+**Compilación y verificación:**
+- `mvn clean install`: BUILD SUCCESS, 7 módulos (incluye la nueva dependencia `modulo-ventas → modulo-creditos`, sin ciclos).
+- Migración V4 verificada en base temporal antes de aplicarse a `agrosig_db` real (ver arriba).
+- `npx tsc --noEmit`: cero errores en todo lo tocado; solo quedan los 3 de `storage.ts` (fuera de alcance, bloque 8 opcional) — bajó de 5 a 3 gracias al fix de `AppCard`.
+- `npx expo export --platform android`: bundle exitoso, confirma que no hay errores de import/sintaxis en las pantallas nuevas.
+- **No se probó interactivamente en celular/emulador** — no hay uno disponible en este entorno; ver verificación manual pendiente abajo.
+
+**Smoke test — resultado real:** ampliado a 48 casos (30 anteriores + 18 nuevos de ventas), corrido dos veces seguidas contra el backend real: **48/48 en ambas corridas**, exit code 0. Durante la primera corrida un caso falló por un error de aritmética en el propio script (esperaba que el stock volviera a 10 tras anular, sin contar que un caso anterior ya había vendido 2 unidades más del mismo producto a crédito) — no era un bug del backend; se corrigió el valor esperado en el script y se confirmó. Casos nuevos cubren: venta de contado baja el stock, venta con stock insuficiente responde 409 y no cambia el stock (rollback real, verificado con una consulta posterior, no asumido), venta a crédito sin cliente → 409, crear cliente y vender a crédito crea el crédito automático con el monto correcto, usuario B no puede anular la venta de A (404), anular revierte el stock exacto, anular una venta ya anulada → 409, anular una venta con abonos → 409 con el mensaje exacto de CLAUDE.md, y anular una venta a crédito sin abonos marca el crédito como `ANULADO`.
+
+## Desviaciones pendientes de CLAUDE.md (documentadas, no resueltas esta noche)
+
+- **`ApiRespuesta`** sigue usando `exito`/`mensaje`/`datos` en vez de `success`/`mensaje`/`data` que pide la regla 3 de CLAUDE.md. Se agregó `timestamp` (cambio aditivo). Decisión tomada explícitamente con el usuario: renombrar los campos tocaría también 6 archivos de la app móvil (incluido el login, el único flujo que hoy funciona de punta a punta), y el riesgo no se justificaba la noche antes de la demo. Revisar después de la demo.
+- La contraseña de MySQL sigue siendo la misma (`[ver .env]`), ahora fuera del código fuente pero sin rotar. Fuera de alcance de esta noche.
+- **Paginación de `GET /api/inventario/productos`:** el spec de `AgroSIG_API_REST.md` documenta `Pageable` (page/size/content/totalElements); se mantuvo la lista plana existente por simplicidad, ya que CLAUDE.md no la exige para este bloque. Revisar si el catálogo de productos crece mucho para la demo.
+- **`GET /api/inventario/productos/{id}`** ya existía desde el bloque 1 (se agregó ahí para el chequeo de dueño), así que ya cumple el pendiente que listaba CLAUDE.md item 16 para este bloque.
+- **Criterio de "semana"/"mes" en `?periodo=`:** el spec no define el corte exacto; se usó ventana móvil (últimos 7 y 30 días respectivamente) en vez de semana/mes calendario. Documentado aquí; ajustar si el usuario prefiere semana/mes calendario para la demo.
+- **Bloque 3 (Compras) saltado por decisión explícita del usuario** — la pantalla de registrar compra sigue siendo una maqueta sin conectar.
+
 ## Verificación manual pendiente (celular, no se pudo probar interactivamente desde aquí)
 
 1. **Login → Registro:** desde el login, tocar "¿No tienes cuenta? Regístrate", llenar el formulario (probar un correo repetido para ver el mensaje exacto en el campo, y una contraseña de menos de 8 caracteres), confirmar que registra y entra directo al dashboard.
-2. **Inventario:** abrir Inventario, probar el buscador (escribir 2+ letras de un producto existente), el filtro por categoría, el botón "Agregar producto", tocar un producto para editarlo, mantener presionado para desactivarlo (debe pedir confirmación) y hacer pull-to-refresh.
+2. **Inventario:** abrir Inventario, probar el buscador (escribir 2+ letras de un producto existente), el filtro por categoría, el botón "Agregar producto", tocar un producto para editarlo, el botón visible "Desactivar" en cada tarjeta (debe pedir confirmación) y hacer pull-to-refresh.
 3. **Formulario de producto:** crear uno nuevo con categoría y sin categoría, escribir precios y confirmar que se ve el separador de miles mientras se escribe; editar uno existente y confirmar que el stock inicial aparece de solo lectura.
 4. **Categorías:** desde el ícono en el header de Inventario, crear una categoría, editarla (tocar la fila) y desactivarla (confirmación), y confirmar que ya no aparece en el filtro de Inventario ni en el selector del formulario de producto.
+5. **Nueva venta:** buscar un producto, agregarlo al carrito con +/−, agregar un segundo producto, confirmar que el total se actualiza. Probar Contado (con y sin nombre de cliente) y Fiado (elegir un cliente existente y también crear uno nuevo sin salir de la pantalla), ajustar los días para pagar y confirmar que la fecha límite mostrada cambia. Intentar vender más cantidad de la que hay en stock y confirmar que avisa antes de dejar agregar al carrito.
+6. **Historial de ventas:** desde el dashboard, tocar "Historial de Ventas", probar los filtros Hoy/Semana/Mes/Todas, tocar una venta para ver el detalle, anular una venta de contado (debe pedir confirmación y devolver el stock) y verificar que una venta ya anulada no vuelve a mostrar el botón de anular.
 
 ## Pendientes / siguiente bloque
 
-- Bloque 3 (Compras y proveedores) no se ha iniciado — pendiente de confirmación del usuario antes de avanzar.
-- Limpiar (o no) los usuarios/productos/créditos de prueba del smoke test en `agrosig_db` (ahora también incluye categorías de prueba) — pendiente de decisión del usuario; ya se acordó que el bloque 7 tendrá `scripts/limpiar-smoke.ps1` para esto.
+- Bloque 3 (Compras y proveedores) sigue pendiente — se saltó por decisión del usuario, retomar si alcanza el tiempo.
+- Bloque 5 (Créditos: cartera con total, detalle, abonos, job de vencidos) no se ha iniciado.
+- Limpiar (o no) los usuarios/productos/créditos/clientes de prueba del smoke test en `agrosig_db` — pendiente de decisión del usuario; ya se acordó que el bloque 7 tendrá `scripts/limpiar-smoke.ps1` para esto.
