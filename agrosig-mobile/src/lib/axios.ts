@@ -4,11 +4,9 @@ import { storage } from './storage';
 import { Platform } from 'react-native';
 
 // Web y emulador Android usan IPs distintas para llegar al backend local
-// DESARROLLO LOCAL:
-// const API_BASE_URL = Platform.OS === 'web' ? 'http://localhost:8080' : 'http://10.0.2.2:8080';
-
-// DEMO CON NGROK (cambia la URL cada vez que reinicies ngrok):
-const API_BASE_URL = 'https://abc123.ngrok-free.app';
+const API_BASE_URL = Platform.OS === 'web'
+  ? 'http://localhost:8080'          // navegador en la misma PC
+  : 'http://192.168.1.103:8080';    // celular fisico en el mismo WiFi
 
 export const api = axios.create({
   baseURL: API_BASE_URL,

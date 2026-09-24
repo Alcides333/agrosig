@@ -24,18 +24,22 @@ public class ProductoServicioImpl implements ProductoServicio {
         return ProductoMapper.toDto(producto);
     }
 
+    // debo hacer que filre por un usuario autenticado
+    // el findProductTrue trae productos de todos los usuarios,
+    // por ejemplo un usuario A prodria ver los productos de un usuario B
     @Override
     public List<ProductoRespuestaDto> listarTodos() {
-        return productoRepositorio.findByActivoTrue().stream()
-                .map(ProductoMapper::toDto).collect(Collectors.toList());
+        return productoRepositorio.findByActivoTrue().stream().map(ProductoMapper::toDto).collect(Collectors.toList());
     }
 
+    //no filtra por usuario tampoco
     @Override
     public List<ProductoRespuestaDto> listarConStockBajo() {
-        return productoRepositorio.findProductosConStockBajo().stream()
-                .map(ProductoMapper::toDto).collect(Collectors.toList());
+        return productoRepositorio.findProductosConStockBajo().stream().map(ProductoMapper::toDto)
+                .collect(Collectors.toList());
     }
 
+    //debo verificar que el producto pertenece al usuario autenticado
     @Override
     public ProductoRespuestaDto obtenerPorId(Long id) {
         return ProductoMapper.toDto(buscarOlanzar(id));

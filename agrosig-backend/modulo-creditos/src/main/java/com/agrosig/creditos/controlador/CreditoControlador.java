@@ -30,18 +30,21 @@ public class CreditoControlador {
 
     @GetMapping
     public ResponseEntity<ApiRespuesta<List<CreditoRespuestaDto>>> listar(@RequestParam Long usuarioId) {
-        return ResponseEntity.ok(ApiRespuesta.exitoso("Creditos obtenidos", creditoServicio.listarPorUsuario(usuarioId)));
+        return ResponseEntity
+                .ok(ApiRespuesta.exitoso("Creditos obtenidos", creditoServicio.listarPorUsuario(usuarioId)));
     }
 
     @GetMapping("/pendientes")
     public ResponseEntity<ApiRespuesta<List<CreditoRespuestaDto>>> pendientes(@RequestParam Long usuarioId) {
-        return ResponseEntity.ok(ApiRespuesta.exitoso("Creditos pendientes", creditoServicio.listarPendientes(usuarioId)));
+        return ResponseEntity
+                .ok(ApiRespuesta.exitoso("Creditos pendientes", creditoServicio.listarPendientes(usuarioId)));
     }
 
     @PatchMapping("/{id}/pago")
     public ResponseEntity<ApiRespuesta<CreditoRespuestaDto>> registrarPago(
             @PathVariable Long id,
             @RequestParam BigDecimal monto) {
-        return ResponseEntity.ok(ApiRespuesta.exitoso("Pago registrado exitosamente", creditoServicio.registrarPago(id, monto)));
+        return ResponseEntity
+                .ok(ApiRespuesta.exitoso("Pago registrado exitosamente", creditoServicio.registrarPago(id, monto)));
     }
 }
