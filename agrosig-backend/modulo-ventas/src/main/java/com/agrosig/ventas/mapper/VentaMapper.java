@@ -27,6 +27,7 @@ public class VentaMapper {
                 .nombreProducto(i.getNombreProducto())
                 .cantidad(i.getCantidad())
                 .precioUnitario(i.getPrecioUnitario())
+                .precioCompra(i.getPrecioCompra())
                 .subtotal(i.getSubtotal())
                 .build();
     }

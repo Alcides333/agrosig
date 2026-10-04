@@ -32,6 +32,9 @@ public class ItemVenta {
     @Column(name = "precio_unitario", nullable = false, precision = 10, scale = 2)
     private BigDecimal precioUnitario;
 
+    @Column(name = "precio_compra", precision = 10, scale = 2)
+    private BigDecimal precioCompra;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 }

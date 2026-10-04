@@ -89,6 +89,7 @@ public class VentaServicioImpl implements VentaServicio {
                     .nombreProducto(producto.getNombre())
                     .cantidad(itemDto.getCantidad())
                     .precioUnitario(producto.getPrecioVenta())
+                    .precioCompra(producto.getPrecioCompra())
                     .subtotal(subtotal)
                     .build();
             items.add(item);

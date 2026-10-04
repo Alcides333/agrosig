@@ -25,6 +25,7 @@ public class VentaRespuestaDto {
         private String nombreProducto;
         private Integer cantidad;
         private BigDecimal precioUnitario;
+        private BigDecimal precioCompra;
         private BigDecimal subtotal;
     }
 }
