@@ -4,11 +4,44 @@ Ya no hay fecha límite de demo: este documento reemplaza la antigua "Plan de la
 
 Estado de partida (bloques ya hechos, ver `docs/PROGRESO.md` para el detalle real probado): bloque 0 (preparación), bloque 1 (seguridad multi-tenant), pantalla de registro, bloque 2 (inventario y categorías), bloque 4 (ventas contado/crédito, anulación, historial) — bloque 3 (compras) fue saltado explícitamente y se retoma como bloque (b) aquí.
 
-## (a) Correcciones de la prueba manual en celular
+**Cambio de orden temporal (2026-10-04):** no se puede probar en celular hasta tener buen internet, así que el bloque (a) se divide en dos. **(a1) Correcciones técnicas** (scripts, migración de índices, limpieza de smoke test, script de desarrollo) se adelanta ahora. **(a2) Correcciones de la prueba manual en celular** queda en pausa hasta tener buena señal, y se retoma después de (h) (actualizar Expo), para corregir los hallazgos ya contra el Expo actualizado y no dos veces. Nuevo orden canónico mientras dure esta limitación: **(a1) → (e) → (h) → (a2) → (b) → (c) → (d) → (f) → (g) → (i) → (j) → (k0) → (k) → (l)**.
 
-Pendiente de que el usuario pase la lista de hallazgos de probar la app en un dispositivo real — es el primer bloque de esta nueva fase. Incluye también `scripts/limpiar-smoke.ps1` (pendiente desde el bloque 1 de seguridad): borra únicamente los usuarios `smoketest*` y todos sus datos asociados (productos, categorías, ventas, créditos, clientes) de `agrosig_db`, sin tocar nada más.
+## (a1) Correcciones técnicas
 
-**Criterio de terminado:** cada hallazgo reportado corregido y re-verificado (con smoke test si aplica); `scripts/limpiar-smoke.ps1` probado contra la base real.
+Parte técnica del bloque (a), sin depender de probar en un dispositivo físico:
+
+- Scripts `.ps1` guardados en UTF-8 con BOM (PowerShell 5.1 los mostraba con mojibake, p. ej. "MÃ³dulos").
+- `scripts/limpiar-smoke.ps1` (pendiente desde el bloque 1 de seguridad): borra únicamente los usuarios `smoketest*` y todos sus datos asociados (productos, categorías, ventas, créditos, clientes) de `agrosig_db`, en el orden correcto de llaves foráneas, con `-WhatIf`/confirmación y sin pasar la contraseña de MySQL como argumento de línea de comandos.
+- Nueva migración con índices en `ventas.usuario_id` y `creditos.usuario_id`.
+- `scripts/dev.ps1`: un solo comando que arranca el backend, actualiza `EXPO_PUBLIC_API_URL` con la IP local actual y lanza Expo con caché limpia.
+
+**Criterio de terminado:** scripts sin mojibake, `scripts/limpiar-smoke.ps1` probado contra la base real (incluido `-WhatIf`), migración de índices verificada en base temporal.
+
+## (e) Pruebas unitarias retroactivas de inventario, ventas, créditos y seguridad
+
+JUnit 5 + Mockito para lo que se construyó antes de que existiera esta regla:
+
+- `ProductoServicioImpl`, `CategoriaServicioImpl` (duplicados solo entre activos, reactivación, validación de categoría ajena).
+- `VentaServicioImpl` (stock insuficiente, venta ya anulada, anulación con/sin abonos, venta a crédito sin cliente, cálculo de `calcularDesde` ya cubierto desde el fix de zona horaria).
+- `CreditoServicioImpl` (pago mayor al saldo, crédito ya pagado, pago parcial correcto).
+- Seguridad: `UsuarioAutenticado`, comportamiento de `JwtFiltro` ante token inválido, `SeguridadExceptionHandler`.
+- Se agrega el plugin JaCoCo al `pom.xml` raíz (heredado por los 7 módulos).
+
+**Criterio de terminado:** ≥70% de cobertura en la capa de servicio por módulo (RNF-MAN-02), todos los tests pasan.
+
+## (h) Actualizar Expo SDK 51 a la versión estable actual
+
+- Correr `npx expo-doctor` y `npx expo install --check` al momento de ejecutar este bloque (no se fija de antemano un número de versión que puede quedar desactualizado para cuando se llegue aquí).
+- Actualizar Expo / React Native / Expo Router en conjunto, siguiendo el changelog oficial de la versión destino.
+- Re-verificar `tsc --noEmit`, bundling (`expo export`) y cada pantalla existente.
+
+**Criterio de terminado:** `expo-doctor` sin advertencias, la app arranca y todas las pantallas existentes siguen funcionando igual que antes de actualizar.
+
+## (a2) Correcciones de la prueba manual en celular
+
+Pendiente de que el usuario pase la lista de hallazgos de probar la app en un dispositivo real. Se retoma después de (h) para corregir ya contra el Expo actualizado.
+
+**Criterio de terminado:** cada hallazgo reportado corregido y re-verificado (con smoke test si aplica).
 
 ## (b) Compras y proveedores
 
@@ -40,21 +73,10 @@ Completa lo que dejó pendiente el bloque 4 (que solo hizo alta/pago/listado bá
 
 - Nuevo endpoint `GET /api/dashboard/resumen` (`EP-DASH-01`), viviendo en `modulo-app` (ya depende de inventario/ventas/creditos, regla 15 de `CLAUDE.md`). Campos exactos: `ventasHoy`, `ventasMes`, `gananciaEstimadaMes` (regla 12), `productosStockBajo`, `productosSinStock`, `totalCarteraPendiente`, `ultimosMovimientos` (últimos 5, ventas y compras con tipo/monto/fecha), `alertasActivas` (stock bajo + créditos vencidos o a ≤3 días, regla 10).
 - Sin distinción de plan: todos los campos siempre (regla 13 de `CLAUDE.md` sigue vigente).
+- **Nota del bloque (e)/fix(ventas):** `items_venta.precio_compra` existe desde la migración V6 pero es `NULL` en las ventas registradas antes de esa migración (no se puede reconstruir el costo histórico retroactivamente). El cálculo de `gananciaEstimadaMes` debe **excluir los ítems con `precio_compra` NULL** de la suma, y la respuesta del endpoint debe indicar explícitamente **cuántas ventas quedaron fuera del cálculo** por esa razón (p. ej. un campo `ventasExcluidasDeGanancia`), para que el dato no sea engañoso.
 - Móvil: `dashboard.tsx` reemplaza los datos hardcodeados (ganancia falsa, gráfico de barras inventado) por datos reales del endpoint.
 
-**Criterio de terminado:** métricas coinciden con los datos reales de la base (ya en `CLAUDE.md`), el dashboard carga en menos de 2 segundos con datos de prueba (HU-DASH-01 CA-06).
-
-## (e) Pruebas unitarias retroactivas de inventario, ventas y seguridad
-
-JUnit 5 + Mockito para lo que se construyó antes de que existiera esta regla:
-
-- `ProductoServicioImpl`, `CategoriaServicioImpl` (duplicados solo entre activos, reactivación, validación de categoría ajena).
-- `VentaServicioImpl` (stock insuficiente, venta ya anulada, anulación con/sin abonos, venta a crédito sin cliente, cálculo de `calcularDesde` ya cubierto desde el fix de zona horaria).
-- `CreditoServicioImpl` (pago mayor al saldo, crédito ya pagado, cartera).
-- Seguridad: `UsuarioAutenticado`, comportamiento de `JwtFiltro` ante token inválido, `SeguridadExceptionHandler`.
-- Se agrega el plugin JaCoCo a los módulos de servicio.
-
-**Criterio de terminado:** ≥70% de cobertura en la capa de servicio por módulo (RNF-MAN-02), todos los tests pasan.
+**Criterio de terminado:** métricas coinciden con los datos reales de la base (ya en `CLAUDE.md`), el dashboard carga en menos de 2 segundos con datos de prueba (HU-DASH-01 CA-06), y `gananciaEstimadaMes` nunca mezcla ítems con costo histórico desconocido sin avisarlo.
 
 ## (f) Reportes PDF
 
@@ -63,21 +85,13 @@ Según RF-REP-01 a RF-REP-04 y el flujo completo de CU-REP-01 (que menciona expl
 - `GET /api/reportes/ventas?desde=&hasta=` (`EP-REP-01`).
 - `GET /api/reportes/inventario` (`EP-REP-02`, valorización = `SUM(stock_actual × precio_compra)`).
 - Reporte de créditos/cartera (sin endpoint documentado en el spec — se define al implementar, siguiendo el mismo patrón).
-- Reporte de ganancias (ídem).
+- Reporte de ganancias (ídem — aplica la misma exclusión de ítems con `precio_compra` NULL que el bloque (d)).
 - Todos PDF binario, `Content-Type: application/pdf`, encabezado con nombre del negocio + período + fecha de generación.
 - Librería: **OpenPDF** (no iText 7 — iText 7 es AGPL, incompatible con un producto de código cerrado; OpenPDF es LGPL/MPL). Nueva dependencia backend, justificada.
 - Móvil: descarga y comparte con `expo-sharing` (nueva dependencia móvil, justificada).
 - **Decisión de negocio:** los reportes se generan bajo demanda y no se almacenan — manda la regla de negocio explícita de CU-REP-01 ("el backend no almacena los PDFs generados") sobre RF-REP-06 del SRS (que pide guardar historial de reportes); la contradicción entre ambos documentos se anota para el bloque (l).
 
 **Criterio de terminado:** los 4 PDFs se generan en menos de 5 segundos con hasta 500 registros (RNF-REN-05), se pueden compartir desde el celular.
-
-## (h) Actualizar Expo SDK 51 a la versión estable actual
-
-- Correr `npx expo-doctor` y `npx expo install --check` al momento de ejecutar este bloque (no se fija de antemano un número de versión que puede quedar desactualizado para cuando se llegue aquí).
-- Actualizar Expo / React Native / Expo Router en conjunto, siguiendo el changelog oficial de la versión destino.
-- Re-verificar `tsc --noEmit`, bundling (`expo export`) y cada pantalla existente.
-
-**Criterio de terminado:** `expo-doctor` sin advertencias, la app arranca y todas las pantallas existentes siguen funcionando igual que antes de actualizar.
 
 ## (g) Pulido: ortografía/tildes y consistencia visual
 
@@ -146,5 +160,5 @@ Una vez implementado todo lo anterior, actualizar `docs/docs-md/AgroSIG_API_REST
 
 - Desviación de `ApiRespuesta` (`exito`/`mensaje`/`datos` en vez de `success`/`mensaje`/`data`) — revisar en el bloque (l), o antes si el usuario lo pide.
 - Contraseña de MySQL sin rotar (está fuera del código fuente desde el bloque 0, pero es la misma).
-- Limpieza de datos de smoke test en `agrosig_db` — resuelto por `scripts/limpiar-smoke.ps1` en el bloque (a).
+- Limpieza de datos de smoke test en `agrosig_db` — resuelto por `scripts/limpiar-smoke.ps1` en el bloque (a1).
 - Paginación de `GET /api/inventario/productos` — revisar en el bloque (g) si el catálogo de prueba crece mucho.
