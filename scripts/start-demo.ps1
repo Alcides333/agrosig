@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Arranca el backend de AgroSIG listo para la demo: valida MySQL80,
     carga los secretos de agrosig-backend/.env y lanza el backend.

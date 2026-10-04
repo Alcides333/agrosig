@@ -1,10 +1,11 @@
-<#
+﻿<#
 .SYNOPSIS
     Detecta la IP local IPv4 de esta máquina y muestra la línea lista para
     pegar en agrosig-mobile/.env como EXPO_PUBLIC_API_URL.
 #>
 param(
-    [int]$Puerto = 8080
+    [int]$Puerto = 8080,
+    [switch]$Raw
 )
 
 $candidatas = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
@@ -32,6 +33,12 @@ if (-not $ipElegida) {
 }
 
 $ip = $ipElegida.IPAddress
+
+if ($Raw) {
+    Write-Output $ip
+    exit 0
+}
+
 Write-Host "[PASS] IP local detectada: $ip" -ForegroundColor Green
 Write-Host ""
 Write-Host "Pega esta línea en agrosig-mobile/.env:"

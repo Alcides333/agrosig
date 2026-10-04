@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Smoke test de AgroSIG. Bloque 1: aislamiento multi-tenant y códigos HTTP
     correctos (401 sin token, 401 login malo, 404 entre usuarios).
