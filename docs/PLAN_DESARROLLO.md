@@ -4,7 +4,9 @@ Ya no hay fecha límite de demo: este documento reemplaza la antigua "Plan de la
 
 Estado de partida (bloques ya hechos, ver `docs/PROGRESO.md` para el detalle real probado): bloque 0 (preparación), bloque 1 (seguridad multi-tenant), pantalla de registro, bloque 2 (inventario y categorías), bloque 4 (ventas contado/crédito, anulación, historial) — bloque 3 (compras) fue saltado explícitamente y se retoma como bloque (b) aquí.
 
-**Cambio de orden temporal (2026-10-04):** no se puede probar en celular hasta tener buen internet, así que el bloque (a) se divide en dos. **(a1) Correcciones técnicas** (scripts, migración de índices, limpieza de smoke test, script de desarrollo) se adelanta ahora. **(a2) Correcciones de la prueba manual en celular** queda en pausa hasta tener buena señal, y se retoma después de (h) (actualizar Expo), para corregir los hallazgos ya contra el Expo actualizado y no dos veces. Nuevo orden canónico mientras dure esta limitación: **(a1) → (e) → (h) → (a2) → (b) → (c) → (d) → (f) → (g) → (i) → (j) → (k0) → (k) → (l)**.
+**Cambio de orden temporal (2026-10-04):** no se puede probar en celular hasta tener buen internet, así que el bloque (a) se divide en dos. **(a1) Correcciones técnicas** (scripts, migración de índices, limpieza de smoke test, script de desarrollo) se adelanta ahora. **(a2) Correcciones de la prueba manual en celular** queda en pausa hasta tener buena señal, y se retoma después de (h) (actualizar Expo), para corregir los hallazgos ya contra el Expo actualizado y no dos veces.
+
+**Segundo ajuste (2026-10-04):** mientras sigue sin haber buena señal, se adelanta también **solo la parte backend** de (b) Compras, (c) Créditos/cartera y (d) Dashboard — sus pantallas móviles quedan para después de (h)/(a2), para no tocar pantallas que la actualización de Expo pueda volver a romper. Cada uno de (b)/(c)/(d) queda con una subsección **Backend** (ahora) y **Móvil** (después), dentro del mismo bloque. Nuevo orden canónico mientras duren estas limitaciones: **(a1) → (e) → (e2) → (b-backend) → (c-backend) → (d-backend) → (h) → (a2) → (b-móvil) → (c-móvil) → (d-móvil) → (f) → (g) → (i) → (j) → (k0) → (k) → (l)**.
 
 ## (a1) Correcciones técnicas
 
@@ -29,6 +31,74 @@ JUnit 5 + Mockito para lo que se construyó antes de que existiera esta regla:
 
 **Criterio de terminado:** ≥70% de cobertura en la capa de servicio por módulo (RNF-MAN-02), todos los tests pasan.
 
+## (e2) Cobertura real + regla `check` de JaCoCo
+
+El bloque (e) dejó `modulo-inventario` justo en el mínimo (70.4%, sin margen) y `modulo-usuarios` sin ninguna prueba (fuera de su alcance). Este bloque cierra esos huecos con pruebas de negocio reales (no relleno) y convierte el umbral en una regla que falla el build:
+
+- `modulo-inventario`: pruebas de `listarTodos()`, `listarConStockBajo()` (Producto) y `listar()`/`eliminar()` (Categoria), más las ramas felices de categoría válida que no se habían ejercitado.
+- `ClienteServicioImpl` (`modulo-creditos`): sus 2 únicos métodos, `crear()` y `listar()`.
+- `AuthServicioImpl` (`modulo-usuarios`): registro correcto, correo duplicado (409), login correcto y credenciales inválidas (verifica que la excepción de Spring Security se propaga sin atraparse). `DetallesUsuarioServicioImpl` (mismo paquete) también cubierto, de paso.
+- Regla `check` de JaCoCo (`element=PACKAGE`, patrón `com.agrosig.*.servicio`, mínimo 70% `LINE COVEREDRATIO`) agregada al `pom.xml` raíz, bindeada a la fase `test` — si algún paquete `servicio` cae por debajo, `mvn test` (y por tanto el hook de pre-commit) falla citando el paquete exacto. Los módulos sin paquete `servicio` (`compartido`, `seguridad`, `app`) quedan excluidos porque ningún paquete suyo matchea el patrón, no por configuración aparte.
+- Hallazgo real de la verificación: `jacoco:prepare-agent` acumula (`append=true` por defecto) sobre `jacoco.exec` entre corridas de `mvn test` sin `clean` — exactamente lo que hace el hook de pre-commit. Se fijó `append=false` para que cada corrida mida de verdad, no la de una corrida anterior.
+
+**Criterio de terminado:** `modulo-inventario` ≥85%; `mvn test` (sin `clean`) falla de verdad si algún paquete `servicio` baja de 70%, probado desactivando pruebas temporalmente y confirmando el `BUILD FAILURE` antes de restaurarlas.
+
+## (b) Compras y proveedores
+
+Según HU-COM-01/02, CU-COM-01 y el modelo de datos.
+
+### Backend (ahora)
+
+- Entidad `Proveedor` (`nombre`, `telefono`, `productos_que_suministra`, `activo`) con soft delete, CRUD en `/api/compras/proveedores` (según `EP-COM-03`: `GET`/`POST`/`PUT`/`DELETE`).
+- Entidades `Compra`/`ItemCompra` según el modelo de datos (`compras`: `usuario_id`, `proveedor_id` opcional, `total`, `observaciones`, `fecha_compra`; `items_compra`: `compra_id`, `producto_id`, `cantidad`, `precio_unitario`, `subtotal`).
+- `POST /api/compras` (`EP-COM-01`): proveedor opcional, uno o más ítems con cantidad y precio de compra, `@Transactional`, sube `stock_actual` de cada producto y actualiza su `precio_compra` al último valor registrado (regla 7 de `CLAUDE.md`).
+- `GET /api/compras` (`EP-COM-02`) con filtros `desde`/`hasta`/`proveedorId`.
+- Aislamiento multi-tenant igual que el resto de los módulos.
+
+**Criterio de terminado (backend):** compra sube stock y actualiza costo (ya en la regla 7 de `CLAUDE.md`), smoke test ampliado, pruebas unitarias JUnit del servicio de compras.
+
+### Móvil (después de (h)/(a2))
+
+- Pantalla de registrar compra conectada de verdad (hoy es una maqueta con `setTimeout`), directorio de proveedores. Se puede crear un proveedor directamente desde el formulario de compra (HU-COM-02 CA-04), sin salir de la pantalla.
+
+**Criterio de terminado (móvil):** proveedor se puede crear desde el propio formulario de compra, pantalla conectada al backend real.
+
+## (c) Créditos: cartera, detalle, abonos, job de vencidos
+
+Completa lo que dejó pendiente el bloque 4 (que solo hizo alta/pago/listado básico de crédito y crear/listar cliente).
+
+### Backend (ahora)
+
+- `GET /api/creditos?estado=&clienteId=` (`EP-CRE-01`) con filtro real por estado (`PENDIENTE`/`PAGADO_PARCIAL`/`PAGADO_TOTAL`/`VENCIDO`/`ALL`) y por cliente, más `totalCarteraPendiente` agregado en la respuesta (`SUM(saldo_pendiente)` de los créditos activos — **no existe una tabla `cartera`**, es un campo calculado).
+- `GET /api/creditos/{id}` (`EP-CRE-01`/regla 16 de `CLAUDE.md`, pendiente desde el bloque 1 — nunca se implementó).
+- Nueva entidad/tabla `Pago`/`pagos_credito` (`credito_id`, `monto`, `fecha_pago`, `observaciones`) — **hoy no existe**: `CreditoServicioImpl.registrarPago` solo incrementa `montoPagado` en `Credito` sin guardar historial. Se agrega la tabla, se inserta un `Pago` en cada abono (inmutable, sin editar ni eliminar), y se agrega `GET /api/creditos/{id}/pagos` (`EP-CRE-03`).
+- `PUT /api/creditos/clientes/{id}` (`EP-CRE-04`, el bloque 4 solo hizo crear/listar).
+- Job `@Scheduled` diario 7:00 AM `America/Bogota` (ya descrito en la regla 9 de `CLAUDE.md` y confirmado por CU-CRE-02): créditos con `fecha_limite < hoy` y estado en `(PENDIENTE, PAGADO_PARCIAL)` → `VENCIDO`; idempotente; nunca marca vencido un crédito `PAGADO_TOTAL`.
+
+**Criterio de terminado (backend):** abono actualiza saldo y estado (ya en `CLAUDE.md`), cartera consolidada correcta, historial de pagos inmutable, job idempotente verificado corriéndolo dos veces seguidas sin efectos duplicados.
+
+### Móvil (después de (h)/(a2))
+
+- Pantalla de cartera: lista ordenada por fecha de crédito (más antiguos primero), total de cartera pendiente consolidado arriba, filtro por estado, créditos vencidos destacados en rojo. Detalle de crédito con historial de abonos.
+
+**Criterio de terminado (móvil):** cartera visible y correcta en la app, historial de pagos visible.
+
+## (d) Dashboard real
+
+### Backend (ahora)
+
+- Nuevo endpoint `GET /api/dashboard/resumen` (`EP-DASH-01`), viviendo en `modulo-app` (ya depende de inventario/ventas/creditos, regla 15 de `CLAUDE.md`). Campos exactos: `ventasHoy`, `ventasMes`, `gananciaEstimadaMes` (regla 12), `productosStockBajo`, `productosSinStock`, `totalCarteraPendiente`, `ultimosMovimientos` (últimos 5, ventas y compras con tipo/monto/fecha), `alertasActivas` (stock bajo + créditos vencidos o a ≤3 días, regla 10).
+- Sin distinción de plan: todos los campos siempre (regla 13 de `CLAUDE.md` sigue vigente).
+- **Nota del bloque (e)/fix(ventas):** `items_venta.precio_compra` existe desde la migración V6 pero es `NULL` en las ventas registradas antes de esa migración (no se puede reconstruir el costo histórico retroactivamente). El cálculo de `gananciaEstimadaMes` debe **excluir los ítems con `precio_compra` NULL** de la suma, y la respuesta del endpoint debe indicar explícitamente **cuántas ventas quedaron fuera del cálculo** por esa razón (p. ej. un campo `ventasExcluidasDeGanancia`), para que el dato no sea engañoso.
+
+**Criterio de terminado (backend):** métricas coinciden con los datos reales de la base (ya en `CLAUDE.md`), `gananciaEstimadaMes` nunca mezcla ítems con costo histórico desconocido sin avisarlo.
+
+### Móvil (después de (h)/(a2))
+
+- `dashboard.tsx` reemplaza los datos hardcodeados (ganancia falsa, gráfico de barras inventado) por datos reales del endpoint.
+
+**Criterio de terminado (móvil):** el dashboard carga en menos de 2 segundos con datos de prueba (HU-DASH-01 CA-06).
+
 ## (h) Actualizar Expo SDK 51 a la versión estable actual
 
 - Correr `npx expo-doctor` y `npx expo install --check` al momento de ejecutar este bloque (no se fija de antemano un número de versión que puede quedar desactualizado para cuando se llegue aquí).
@@ -42,41 +112,6 @@ JUnit 5 + Mockito para lo que se construyó antes de que existiera esta regla:
 Pendiente de que el usuario pase la lista de hallazgos de probar la app en un dispositivo real. Se retoma después de (h) para corregir ya contra el Expo actualizado.
 
 **Criterio de terminado:** cada hallazgo reportado corregido y re-verificado (con smoke test si aplica).
-
-## (b) Compras y proveedores
-
-Según HU-COM-01/02, CU-COM-01 y el modelo de datos:
-
-- Entidad `Proveedor` (`nombre`, `telefono`, `productos_que_suministra`, `activo`) con soft delete, CRUD en `/api/compras/proveedores` (según `EP-COM-03`: `GET`/`POST`/`PUT`/`DELETE`). Se puede crear un proveedor directamente desde el formulario de compra (HU-COM-02 CA-04), sin salir de la pantalla.
-- Entidades `Compra`/`ItemCompra` según el modelo de datos (`compras`: `usuario_id`, `proveedor_id` opcional, `total`, `observaciones`, `fecha_compra`; `items_compra`: `compra_id`, `producto_id`, `cantidad`, `precio_unitario`, `subtotal`).
-- `POST /api/compras` (`EP-COM-01`): proveedor opcional, uno o más ítems con cantidad y precio de compra, `@Transactional`, sube `stock_actual` de cada producto y actualiza su `precio_compra` al último valor registrado (regla 7 de `CLAUDE.md`).
-- `GET /api/compras` (`EP-COM-02`) con filtros `desde`/`hasta`/`proveedorId`.
-- Móvil: pantalla de registrar compra conectada de verdad (hoy es una maqueta con `setTimeout`), directorio de proveedores.
-- Aislamiento multi-tenant igual que el resto de los módulos.
-
-**Criterio de terminado:** compra sube stock y actualiza costo (ya en la regla 7 de `CLAUDE.md`), proveedor se puede crear desde el propio formulario de compra, smoke test ampliado, pruebas unitarias JUnit del servicio de compras.
-
-## (c) Créditos: cartera, detalle, abonos, job de vencidos
-
-Completa lo que dejó pendiente el bloque 4 (que solo hizo alta/pago/listado básico de crédito y crear/listar cliente):
-
-- `GET /api/creditos?estado=&clienteId=` (`EP-CRE-01`) con filtro real por estado (`PENDIENTE`/`PAGADO_PARCIAL`/`PAGADO_TOTAL`/`VENCIDO`/`ALL`) y por cliente, más `totalCarteraPendiente` agregado en la respuesta (`SUM(saldo_pendiente)` de los créditos activos — **no existe una tabla `cartera`**, es un campo calculado).
-- `GET /api/creditos/{id}` (`EP-CRE-01`/regla 16 de `CLAUDE.md`, pendiente desde el bloque 1 — nunca se implementó).
-- Nueva entidad/tabla `Pago`/`pagos_credito` (`credito_id`, `monto`, `fecha_pago`, `observaciones`) — **hoy no existe**: `CreditoServicioImpl.registrarPago` solo incrementa `montoPagado` en `Credito` sin guardar historial. Se agrega la tabla, se inserta un `Pago` en cada abono (inmutable, sin editar ni eliminar), y se agrega `GET /api/creditos/{id}/pagos` (`EP-CRE-03`).
-- `PUT /api/creditos/clientes/{id}` (`EP-CRE-04`, el bloque 4 solo hizo crear/listar).
-- Pantalla de cartera: lista ordenada por fecha de crédito (más antiguos primero), total de cartera pendiente consolidado arriba, filtro por estado, créditos vencidos destacados en rojo. Detalle de crédito con historial de abonos.
-- Job `@Scheduled` diario 7:00 AM `America/Bogota` (ya descrito en la regla 9 de `CLAUDE.md` y confirmado por CU-CRE-02): créditos con `fecha_limite < hoy` y estado en `(PENDIENTE, PAGADO_PARCIAL)` → `VENCIDO`; idempotente; nunca marca vencido un crédito `PAGADO_TOTAL`.
-
-**Criterio de terminado:** abono actualiza saldo y estado (ya en `CLAUDE.md`), cartera consolidada correcta, historial de pagos visible e inmutable, job idempotente verificado corriéndolo dos veces seguidas sin efectos duplicados.
-
-## (d) Dashboard real
-
-- Nuevo endpoint `GET /api/dashboard/resumen` (`EP-DASH-01`), viviendo en `modulo-app` (ya depende de inventario/ventas/creditos, regla 15 de `CLAUDE.md`). Campos exactos: `ventasHoy`, `ventasMes`, `gananciaEstimadaMes` (regla 12), `productosStockBajo`, `productosSinStock`, `totalCarteraPendiente`, `ultimosMovimientos` (últimos 5, ventas y compras con tipo/monto/fecha), `alertasActivas` (stock bajo + créditos vencidos o a ≤3 días, regla 10).
-- Sin distinción de plan: todos los campos siempre (regla 13 de `CLAUDE.md` sigue vigente).
-- **Nota del bloque (e)/fix(ventas):** `items_venta.precio_compra` existe desde la migración V6 pero es `NULL` en las ventas registradas antes de esa migración (no se puede reconstruir el costo histórico retroactivamente). El cálculo de `gananciaEstimadaMes` debe **excluir los ítems con `precio_compra` NULL** de la suma, y la respuesta del endpoint debe indicar explícitamente **cuántas ventas quedaron fuera del cálculo** por esa razón (p. ej. un campo `ventasExcluidasDeGanancia`), para que el dato no sea engañoso.
-- Móvil: `dashboard.tsx` reemplaza los datos hardcodeados (ganancia falsa, gráfico de barras inventado) por datos reales del endpoint.
-
-**Criterio de terminado:** métricas coinciden con los datos reales de la base (ya en `CLAUDE.md`), el dashboard carga en menos de 2 segundos con datos de prueba (HU-DASH-01 CA-06), y `gananciaEstimadaMes` nunca mezcla ítems con costo histórico desconocido sin avisarlo.
 
 ## (f) Reportes PDF
 

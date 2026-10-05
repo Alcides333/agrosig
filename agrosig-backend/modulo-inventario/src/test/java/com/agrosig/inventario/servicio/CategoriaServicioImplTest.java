@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -147,6 +148,40 @@ class CategoriaServicioImplTest {
         assertThatThrownBy(() -> servicio.actualizar(3L, dto, USUARIO_ID))
                 .isInstanceOf(NegocioException.class)
                 .hasMessage("Ya tienes una categoría con ese nombre");
+
+        verify(categoriaRepositorio, never()).save(any());
+    }
+
+    @Test
+    void listar_devuelveSoloCategoriasActivasDelUsuario() {
+        Categoria categoria = Categoria.builder().id(1L).usuarioId(USUARIO_ID).nombre("Concentrados").activa(true).build();
+        when(categoriaRepositorio.findByUsuarioIdAndActivaTrueOrderByNombre(USUARIO_ID)).thenReturn(List.of(categoria));
+
+        List<CategoriaRespuestaDto> resultado = servicio.listar(USUARIO_ID);
+
+        assertThat(resultado).hasSize(1);
+        assertThat(resultado.get(0).getNombre()).isEqualTo("Concentrados");
+    }
+
+    @Test
+    void eliminar_marcaCategoriaComoInactiva() {
+        Categoria categoria = Categoria.builder().id(5L).usuarioId(USUARIO_ID).nombre("Insumos y equipos").activa(true).build();
+        when(categoriaRepositorio.findByIdAndUsuarioId(5L, USUARIO_ID)).thenReturn(Optional.of(categoria));
+        when(categoriaRepositorio.save(any(Categoria.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        servicio.eliminar(5L, USUARIO_ID);
+
+        ArgumentCaptor<Categoria> captor = ArgumentCaptor.forClass(Categoria.class);
+        verify(categoriaRepositorio).save(captor.capture());
+        assertThat(captor.getValue().isActiva()).isFalse();
+    }
+
+    @Test
+    void eliminar_conIdAjeno_lanzaRecursoNoEncontrado() {
+        when(categoriaRepositorio.findByIdAndUsuarioId(6L, USUARIO_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.eliminar(6L, USUARIO_ID))
+                .isInstanceOf(RecursoNoEncontradoException.class);
 
         verify(categoriaRepositorio, never()).save(any());
     }

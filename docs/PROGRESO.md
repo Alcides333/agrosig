@@ -222,6 +222,26 @@ Ya no hay fecha límite de demo. `CLAUDE.md` se limpió del objetivo/alcance/pla
 
 **Pendiente explícito:** la cobertura de `modulo-inventario` (70.4%) y la del paquete `servicio` de `modulo-creditos` tomado en conjunto con `ClienteServicioImpl` (86.4% solo porque `CreditoServicioImpl` compensa) quedan justas, no sobradas — si en un bloque futuro se agrega lógica nueva a `ProductoServicioImpl`/`CategoriaServicioImpl` sin pruebas, el módulo puede caer por debajo del 70%.
 
+## Bloque (e2) — Cobertura real + regla `check` de JaCoCo
+
+Rama `feat/e2-cobertura`, creada por el usuario desde `main` (que ya integra `feat/bloque-a-correcciones`). Se agregó a `CLAUDE.md` la regla de flujo de ramas (cada bloque en su propia rama desde `main`; Claude Code nunca crea ramas desde otras ramas de trabajo ni integra a `main`).
+
+**Qué se hizo:**
+- **`modulo-inventario`** (quedó en 70.4% en el bloque (e), sin margen): se agregaron las pruebas que faltaban de verdad — `listarTodos()` (con `search`+`categoriaId`, y con `search` en blanco convertido a `null`), `listarConStockBajo()`, y las ramas felices de `crear()`/`obtenerPorId()` con categoría válida (nunca se habían ejercitado, solo las de categoría ajena). `CategoriaServicioImplTest` ganó `listar()` y `eliminar()` (feliz + id ajeno).
+- **`ClienteServicioImplTest`** (nuevo, `modulo-creditos`): sus únicos 2 métodos, `crear()` y `listar()` — nunca tenían ninguna prueba.
+- **`AuthServicioImplTest`** (nuevo, `modulo-usuarios`): registro feliz, correo duplicado (409 con el mensaje exacto, y verificado que no llama a nada más antes de lanzar la excepción), login feliz, y login con credenciales inválidas — este último verifica que `BadCredentialsException` (de Spring Security) se propaga **sin ser atrapada** por el servicio, que es lo que permite que `SeguridadExceptionHandler` la mapee a 401. `DetallesUsuarioServicioImplTest` (nuevo, mismo paquete) agregado de paso: encontrado y no encontrado.
+- **Regla `check` de JaCoCo** en `agrosig-backend/pom.xml`: `element=PACKAGE`, patrón `com.agrosig.*.servicio`, mínimo 70% `LINE COVEREDRATIO`, bindeada a la fase `test`. Los módulos sin paquete `servicio` (`compartido`, `seguridad`, `app`) quedan excluidos porque ningún paquete suyo matchea el patrón — no hace falta exclusión explícita por módulo.
+
+**Hallazgo real durante la verificación (no cosmético):** al desactivar temporalmente las pruebas de `modulo-inventario` para confirmar que la regla falla, la primera corrida con `mvn test` (sin `clean`) dio **falso positivo** — `jacoco:prepare-agent` tiene `append=true` por defecto, así que el `jacoco.exec` de la corrida anterior (con buena cobertura) seguía ahí y la nueva corrida, con 0 líneas nuevas cubiertas, simplemente no sumó nada al archivo viejo. El hook de pre-commit corre `mvn test` **sin** `clean`, así que este comportamiento por defecto habría enmascarado una caída real de cobertura en el flujo normal. Se corrigió con `<append>false</append>` en la configuración de `prepare-agent`. Verificado de nuevo tras el fix: `mvn test` sin `clean` **sí** detecta la caída y falla citando el paquete exacto (`Rule violated for package com.agrosig.inventario.servicio: lines covered ratio is 0.00, but expected minimum is 0.70`), con `BUILD FAILURE`. Se restauraron las pruebas y se confirmó verde de nuevo.
+
+**Qué se probó (real):**
+- `mvn test` en los 4 módulos con paquete `servicio` con lógica de negocio real (inventario, ventas, créditos, usuarios) más `modulo-seguridad` (sus pruebas no son del paquete `servicio` — su único tipo ahí es una interfaz marcador sin líneas ejecutables, ver nota de la regla `check` abajo): **59 pruebas, 0 fallos** (inventario 22, ventas 14, créditos 10, usuarios 6, seguridad 7).
+- Cobertura real de línea del paquete `servicio` (JaCoCo, recién medida): **inventario 100%** (71/71, antes 70.4%), **ventas 96.6%** (sin cambios, no tocado en este bloque), **créditos 100%** (22/22, antes 86.4% con `ClienteServicioImpl` en 0%), **usuarios 100%** (15/15, antes sin ninguna prueba).
+- Regla `check`: confirmado que pasa en los 4 módulos con paquete `servicio` real (inventario/ventas/creditos/usuarios: "All coverage checks have been met") y que no falla donde no debía (`modulo-seguridad`: pasa trivialmente, sin paquete `servicio`; `modulo-compartido`: sin datos de ejecución porque no tiene pruebas, tampoco falla).
+- Smoke test completo: **51/51**, corrido después de todos los cambios (JaCoCo no afecta el runtime del backend, pero se confirmó que nada se rompió).
+
+**Pendiente ya resuelto del bloque anterior:** la nota de "cobertura justa, sin margen" de `modulo-inventario` y `modulo-creditos` que quedó en el bloque (e) ya no aplica — ambos están en 100% ahora.
+
 ## Pendientes / siguiente bloque
 
-Ver `docs/PLAN_DESARROLLO.md` para el orden completo (actualizado con el split (a1)/(a2) y el nuevo orden canónico). Próximo: bloque **(h)**, actualizar Expo SDK; después, bloque **(a2)**, correcciones de la prueba manual en celular (pendiente de que el usuario pase la lista de hallazgos, ahora contra el Expo ya actualizado).
+Ver `docs/PLAN_DESARROLLO.md` para el orden completo (actualizado con el split backend/móvil de (b)/(c)/(d)). Próximo: la parte **backend** de (b) Compras, (c) Créditos/cartera y (d) Dashboard, en ese orden; sus pantallas móviles quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).

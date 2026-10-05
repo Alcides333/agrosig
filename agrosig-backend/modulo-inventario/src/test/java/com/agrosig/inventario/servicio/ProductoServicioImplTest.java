@@ -4,6 +4,7 @@ import com.agrosig.compartido.excepcion.NegocioException;
 import com.agrosig.compartido.excepcion.RecursoNoEncontradoException;
 import com.agrosig.inventario.modelo.dto.ProductoRequestDto;
 import com.agrosig.inventario.modelo.dto.ProductoRespuestaDto;
+import com.agrosig.inventario.modelo.entidad.Categoria;
 import com.agrosig.inventario.modelo.entidad.Producto;
 import com.agrosig.inventario.repositorio.CategoriaRepositorio;
 import com.agrosig.inventario.repositorio.ProductoRepositorio;
@@ -15,11 +16,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -166,5 +170,86 @@ class ProductoServicioImplTest {
                 .isInstanceOf(RecursoNoEncontradoException.class);
 
         verify(productoRepositorio, never()).save(any());
+    }
+
+    @Test
+    void crear_conCategoriaValida_incluyeNombreDeCategoriaEnLaRespuesta() {
+        ProductoRequestDto dto = dtoBase();
+        dto.setCategoriaId(4L);
+        Categoria categoria = Categoria.builder().id(4L).usuarioId(USUARIO_ID).nombre("Concentrados").activa(true).build();
+
+        when(productoRepositorio.existsByUsuarioIdAndNombreIgnoreCaseAndActivoTrue(USUARIO_ID, dto.getNombre()))
+                .thenReturn(false);
+        when(categoriaRepositorio.findByIdAndUsuarioId(4L, USUARIO_ID)).thenReturn(Optional.of(categoria));
+        when(productoRepositorio.save(any(Producto.class))).thenAnswer(inv -> {
+            Producto p = inv.getArgument(0);
+            p.setId(10L);
+            return p;
+        });
+
+        ProductoRespuestaDto resultado = servicio.crear(dto, USUARIO_ID);
+
+        assertThat(resultado.getCategoriaId()).isEqualTo(4L);
+        assertThat(resultado.getCategoriaNombre()).isEqualTo("Concentrados");
+    }
+
+    @Test
+    void obtenerPorId_conProductoYCategoria_devuelveNombreDeCategoria() {
+        Producto producto = Producto.builder().id(1L).usuarioId(USUARIO_ID).nombre("Vacuna triple")
+                .precioCompra(BigDecimal.TEN).precioVenta(new BigDecimal("20")).stockActual(5).stockMinimo(2)
+                .activo(true).categoriaId(4L).build();
+        Categoria categoria = Categoria.builder().id(4L).usuarioId(USUARIO_ID).nombre("Medicamentos y vacunas").activa(true).build();
+
+        when(productoRepositorio.findByIdAndUsuarioId(1L, USUARIO_ID)).thenReturn(Optional.of(producto));
+        when(categoriaRepositorio.findByIdAndUsuarioId(4L, USUARIO_ID)).thenReturn(Optional.of(categoria));
+
+        ProductoRespuestaDto resultado = servicio.obtenerPorId(1L, USUARIO_ID);
+
+        assertThat(resultado.getCategoriaNombre()).isEqualTo("Medicamentos y vacunas");
+    }
+
+    @Test
+    void listarTodos_conBusquedaYCategoria_resuelveNombresDeCategoriaSinConsultarUnaPorUna() {
+        Producto producto = Producto.builder().id(1L).usuarioId(USUARIO_ID).nombre("Concentrado cerdo 40kg")
+                .precioCompra(BigDecimal.TEN).precioVenta(new BigDecimal("20")).stockActual(5).stockMinimo(2)
+                .activo(true).categoriaId(4L).build();
+        Categoria categoria = Categoria.builder().id(4L).usuarioId(USUARIO_ID).nombre("Concentrados").activa(true).build();
+
+        when(productoRepositorio.buscar(USUARIO_ID, "cerdo", 4L)).thenReturn(List.of(producto));
+        when(categoriaRepositorio.findByUsuarioId(USUARIO_ID)).thenReturn(List.of(categoria));
+
+        List<ProductoRespuestaDto> resultado = servicio.listarTodos(USUARIO_ID, "cerdo", 4L);
+
+        assertThat(resultado).hasSize(1);
+        assertThat(resultado.get(0).getCategoriaNombre()).isEqualTo("Concentrados");
+        verify(categoriaRepositorio, times(1)).findByUsuarioId(USUARIO_ID);
+    }
+
+    @Test
+    void listarTodos_conBusquedaEnBlanco_laConvierteANullAntesDeConsultar() {
+        when(productoRepositorio.buscar(eq(USUARIO_ID), isNull(), isNull())).thenReturn(List.of());
+        when(categoriaRepositorio.findByUsuarioId(USUARIO_ID)).thenReturn(List.of());
+
+        List<ProductoRespuestaDto> resultado = servicio.listarTodos(USUARIO_ID, "   ", null);
+
+        assertThat(resultado).isEmpty();
+        verify(productoRepositorio).buscar(eq(USUARIO_ID), isNull(), isNull());
+    }
+
+    @Test
+    void listarConStockBajo_devuelveProductosConNombreDeCategoria() {
+        Producto producto = Producto.builder().id(2L).usuarioId(USUARIO_ID).nombre("Vitamina AD3")
+                .precioCompra(BigDecimal.ONE).precioVenta(BigDecimal.TEN).stockActual(1).stockMinimo(5)
+                .activo(true).categoriaId(9L).build();
+        Categoria categoria = Categoria.builder().id(9L).usuarioId(USUARIO_ID).nombre("Suplementos").activa(true).build();
+
+        when(productoRepositorio.findProductosConStockBajo(USUARIO_ID)).thenReturn(List.of(producto));
+        when(categoriaRepositorio.findByUsuarioId(USUARIO_ID)).thenReturn(List.of(categoria));
+
+        List<ProductoRespuestaDto> resultado = servicio.listarConStockBajo(USUARIO_ID);
+
+        assertThat(resultado).hasSize(1);
+        assertThat(resultado.get(0).getEstado()).isEqualTo("STOCK_BAJO");
+        assertThat(resultado.get(0).getCategoriaNombre()).isEqualTo("Suplementos");
     }
 }
