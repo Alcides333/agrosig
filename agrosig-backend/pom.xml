@@ -32,6 +32,8 @@
     <properties>
         <java.version>17</java.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <!-- Valor por defecto explicito: lo usa el skip de jacoco-check-servicio -->
+        <skipTests>false</skipTests>
     </properties>
 
     <dependencies>
@@ -151,6 +153,10 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
+                            <!-- Con -DskipTests no hay ejecucion nueva: sin esto, el check
+                                 evalua un jacoco.exec viejo de target/ y puede fallar (o
+                                 pasar) con datos que no corresponden al codigo actual -->
+                            <skip>${skipTests}</skip>
                             <rules>
                                 <rule>
                                     <element>PACKAGE</element>

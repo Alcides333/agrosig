@@ -281,7 +281,19 @@ Rama `feat/b-compras-backend`, creada desde `main`. Solo la subsección Backend 
 - No se creó la columna `sincronizado` de `compras` (ventas tampoco la tiene); se agrega en el bloque offline.
 - `GET /api/compras` no está paginado (la spec dice "paginado"), igual que ventas; queda para (k0).
 - **Control de concurrencia sobre `stock_actual`** (compras y ventas): hoy es leer-modificar-guardar, así que dos operaciones simultáneas sobre el mismo producto pueden perder una actualización. No se implementa ahora; anotado en (k0) de `PLAN_DESARROLLO.md`.
-- Hallazgo de entorno: un `mvn -DskipTests install` (sin `clean`) al inicio del bloque falló en el check de JaCoCo de `modulo-usuarios` con datos de cobertura viejos en `target/`. Con `clean` pasó. `start-demo.ps1` usa `install -DskipTests` sin `clean`, así que podría fallar igual. No se investigó más ni se cambió el script (fuera del alcance); queda pendiente revisarlo (por ejemplo, `-Djacoco.skip=true` en ese comando).
+- Hallazgo de entorno: un `mvn -DskipTests install` (sin `clean`) al inicio del bloque falló en el check de JaCoCo de `modulo-usuarios` con datos de cobertura viejos en `target/`. **Resuelto en `fix(build)`, ver abajo.**
+
+## `fix(build)` — el check de JaCoCo se salta con `-DskipTests`
+
+**Causa:** con `-DskipTests` no se generan datos de cobertura nuevos, pero `jacoco-check-servicio` seguía evaluando el `jacoco.exec` que hubiera quedado en `target/` de una corrida anterior. Así, el resultado de `install -DskipTests` sin `clean` (el comando que usa `start-demo.ps1`) dependía de datos viejos. Antes del arreglo se confirmó que el check corría igual con `-DskipTests` ("All coverage checks have been met" sin haber ejecutado ninguna prueba).
+
+**Arreglo:** en el pom raíz, `<skip>${skipTests}</skip>` en la ejecución `jacoco-check-servicio`, y la propiedad `skipTests=false` declarada como valor por defecto. Ni los scripts ni los módulos cambiaron.
+
+**Qué se probó (real):**
+- Se dejó a propósito en `modulo-compras/target/` un `jacoco.exec` con baja cobertura, corriendo solo `ProveedorServicioImplTest`. `mvn test` **falló** como debía: `Rule violated for package com.agrosig.compras.servicio: lines covered ratio is 0.22, but expected minimum is 0.70`, BUILD FAILURE. Esto confirma que el check sigue protegiendo la cobertura.
+- Con ese `jacoco.exec` malo todavía en `target/`, `mvn -DskipTests install` corrió **dos veces seguidas sin `clean`**: BUILD SUCCESS en ambas, con "Skipping JaCoCo execution because property jacoco.skip is set" en los 9 módulos. Antes del arreglo, ese estado habría hecho fallar el build.
+- `scripts/start-demo.ps1`: todos los pasos PASS, el backend respondió en `:8080`, exit 0. Después se detuvo el backend.
+- `mvn test` completo después de todo: BUILD SUCCESS, "All coverage checks have been met" en los 6 módulos con paquete `servicio`.
 
 ## Pendientes / siguiente bloque
 
