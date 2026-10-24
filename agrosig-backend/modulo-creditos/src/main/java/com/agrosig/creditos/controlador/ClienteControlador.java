@@ -33,4 +33,11 @@ public class ClienteControlador {
         return ResponseEntity.ok(ApiRespuesta.exitoso("Clientes obtenidos",
                 clienteServicio.listar(usuarioAutenticado.obtenerId())));
     }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiRespuesta<ClienteRespuestaDto>> actualizar(
+            @PathVariable Long id, @Valid @RequestBody ClienteRequestDto dto) {
+        return ResponseEntity.ok(ApiRespuesta.exitoso("Cliente actualizado",
+                clienteServicio.actualizar(id, dto, usuarioAutenticado.obtenerId())));
+    }
 }

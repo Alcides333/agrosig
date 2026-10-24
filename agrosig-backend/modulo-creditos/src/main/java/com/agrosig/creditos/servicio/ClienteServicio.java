@@ -7,4 +7,5 @@ import java.util.List;
 public interface ClienteServicio {
     ClienteRespuestaDto crear(ClienteRequestDto dto, Long usuarioId);
     List<ClienteRespuestaDto> listar(Long usuarioId);
+    ClienteRespuestaDto actualizar(Long id, ClienteRequestDto dto, Long usuarioId);
 }

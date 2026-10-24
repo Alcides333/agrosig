@@ -35,6 +35,7 @@ public class CreditoMapper {
                 .descripcion(c.getDescripcion())
                 .estado(c.getEstado().name())
                 .ventaId(c.getVentaId())
+                .clienteId(c.getClienteId())
                 .build();
     }
 }

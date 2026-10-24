@@ -6,6 +6,8 @@
     estado de stock calculado).
     Bloque 4: ventas y anulación. Bloque b: proveedores y compras (stock y
     costo, validaciones, rollback, filtros, aislamiento).
+    Bloque c: abonos con historial, cartera filtrada con total, detalle de
+    crédito y edición de clientes (el job de vencidos se verifica aparte).
     Repetible: usa correos con sufijo de fecha/hora en cada corrida.
 #>
 param(
@@ -140,12 +142,12 @@ Assert-Status "13a. A crea un credito" 201 $r.Status
 $creditoIdA = $r.Body.datos.id
 $montoTotalA = $r.Body.datos.montoTotal
 
-$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/creditos/$creditoIdA/pago?monto=10000" -Token $tokenB
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenB -BodyObj @{ monto = 10000 }
 Assert-Status "13b. B intenta pagar el credito de A" 404 $r.Status
 
 $r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
 $creditoTrasIntento = $null
-if ($r.Body.datos) { $creditoTrasIntento = $r.Body.datos | Where-Object { $_.id -eq $creditoIdA } }
+if ($r.Body.datos.creditos) { $creditoTrasIntento = $r.Body.datos.creditos | Where-Object { $_.id -eq $creditoIdA } }
 $saldoIntacto = $creditoTrasIntento -and ($creditoTrasIntento.montoPagado -eq 0) -and ($creditoTrasIntento.saldoPendiente -eq $montoTotalA)
 Assert-Verdadero "13c. El saldo del credito de A no cambio tras el intento de B" $saldoIntacto
 
@@ -259,7 +261,7 @@ $ventaCreditoId = $r.Body.datos.id
 $totalVentaCredito = $r.Body.datos.totalVenta
 
 $r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
-$creditoAuto = $r.Body.datos | Where-Object { $_.ventaId -eq $ventaCreditoId }
+$creditoAuto = $r.Body.datos.creditos | Where-Object { $_.ventaId -eq $ventaCreditoId }
 Assert-Verdadero "27c. Se creo un credito automatico con el monto correcto" ($creditoAuto -and ($creditoAuto.montoTotal -eq $totalVentaCredito)) "(obtuvo: $($creditoAuto.montoTotal), esperado: $totalVentaCredito)"
 
 # 27d-f. periodo=hoy/semana/mes deben incluir la venta recien creada (cableado end-to-end;
@@ -292,8 +294,8 @@ $r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaContadoId/anular" 
 Assert-Status "30. Anular una venta ya anulada" 409 $r.Status
 
 # 31. Abonar al credito de la venta a credito, luego intentar anular esa venta -> 409 con mensaje exacto
-$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/creditos/$($creditoAuto.id)/pago?monto=1000" -Token $tokenA
-Assert-Status "31a. A abona al credito de la venta a credito" 200 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$($creditoAuto.id)/pagos" -Token $tokenA -BodyObj @{ monto = 1000 }
+Assert-Status "31a. A abona al credito de la venta a credito" 201 $r.Status
 
 $r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaCreditoId/anular" -Token $tokenA
 Assert-Status "31b. Anular venta con abonos" 409 $r.Status
@@ -306,13 +308,13 @@ $r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenA -BodyObj 
 }
 $ventaCredito2Id = $r.Body.datos.id
 $r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
-$credito2Id = ($r.Body.datos | Where-Object { $_.ventaId -eq $ventaCredito2Id }).id
+$credito2Id = ($r.Body.datos.creditos | Where-Object { $_.ventaId -eq $ventaCredito2Id }).id
 
 $r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$ventaCredito2Id/anular" -Token $tokenA
 Assert-Status "32a. Anular venta a credito sin abonos" 200 $r.Status
 
-$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
-$credito2Estado = ($r.Body.datos | Where-Object { $_.id -eq $credito2Id }).estado
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos/$credito2Id" -Token $tokenA
+$credito2Estado = $r.Body.datos.estado
 Assert-Verdadero "32b. El credito paso a estado ANULADO" ($credito2Estado -eq "ANULADO") "(obtuvo: '$credito2Estado')"
 
 # ===== Bloque b: compras y proveedores =====
@@ -458,6 +460,92 @@ $r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj
     proveedorId = $proveedorIdA; items = @(@{ productoId = $productoCompraId; cantidad = 1; precioUnitario = 3500 })
 }
 Assert-Status "44c. Compra con proveedor desactivado" 409 $r.Status
+
+# ===== Bloque c: creditos (abonos con historial, cartera, clientes) =====
+
+# 45. A abona con observaciones al credito del paso 13 (50.000) y el abono queda en el historial
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenA -BodyObj @{ monto = 20000; observaciones = "Abono en efectivo smoke" }
+Assert-Status "45a. A abona con observaciones" 201 $r.Status
+Assert-Verdadero "45b. Saldo y estado tras el abono (30000, PAGADO_PARCIAL)" (($r.Body.datos.saldoPendiente -eq 30000) -and ($r.Body.datos.estado -eq "PAGADO_PARCIAL")) "(obtuvo: $($r.Body.datos.saldoPendiente), $($r.Body.datos.estado))"
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenA
+Assert-Status "45c. A consulta el historial de abonos" 200 $r.Status
+$pagos = @($r.Body.datos)
+Assert-Verdadero "45d. El historial tiene 1 abono con monto, observacion y fecha" (($pagos.Count -eq 1) -and ($pagos[0].monto -eq 20000) -and ($pagos[0].observaciones -eq "Abono en efectivo smoke") -and $pagos[0].fechaPago) "(obtuvo: $($pagos.Count) abono(s))"
+
+# 46. Validaciones y reglas del abono
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenA -BodyObj @{ monto = 0 }
+Assert-Status "46a. Abono de 0" 400 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenA -BodyObj @{ observaciones = "sin monto" }
+Assert-Status "46b. Abono sin monto" 400 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenA -BodyObj @{ monto = 30001 }
+Assert-Status "46c. Abono mayor al saldo" 409 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$credito2Id/pagos" -Token $tokenA -BodyObj @{ monto = 100 }
+Assert-Status "46d. Abono a un fiado anulado" 409 $r.Status
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenA
+Assert-Verdadero "46e. Los abonos rechazados no quedaron en el historial" (@($r.Body.datos).Count -eq 1) "(obtuvo: $(@($r.Body.datos).Count))"
+
+# 47. Aislamiento: B no ve el detalle ni el historial de A
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos/$creditoIdA" -Token $tokenB
+Assert-Status "47a. B consulta el credito de A" 404 $r.Status
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenB
+Assert-Status "47b. B consulta los abonos de A" 404 $r.Status
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos/$creditoIdA" -Token $tokenA
+Assert-Verdadero "47c. A consulta el detalle de su credito" (($r.Status -eq 200) -and ($r.Body.datos.id -eq $creditoIdA) -and ($r.Body.datos.montoPagado -eq 20000))
+
+# 48. A paga el resto: queda PAGADO_TOTAL y sale de la cartera activa
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$creditoIdA/pagos" -Token $tokenA -BodyObj @{ monto = 30000 }
+Assert-Verdadero "48a. Abono final deja el credito PAGADO_TOTAL" (($r.Status -eq 201) -and ($r.Body.datos.estado -eq "PAGADO_TOTAL") -and ($r.Body.datos.saldoPendiente -eq 0)) "(status $($r.Status), $($r.Body.datos.estado))"
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos?estado=PAGADO_TOTAL" -Token $tokenA
+$listaPagados = @($r.Body.datos.creditos)
+$totalConPagados = [decimal]$r.Body.datos.totalCarteraPendiente
+Assert-Verdadero "48b. estado=PAGADO_TOTAL trae solo pagados e incluye el de A" ([bool]($listaPagados | Where-Object { $_.id -eq $creditoIdA }) -and (@($listaPagados | Where-Object { $_.estado -ne "PAGADO_TOTAL" }).Count -eq 0))
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
+$cartera = $r.Body.datos
+Assert-Verdadero "48c. Sin filtro, el credito pagado no aparece" (-not ($cartera.creditos | Where-Object { $_.id -eq $creditoIdA }))
+
+# 49. Sin filtro no aparece el ANULADO; con estado=ALL si
+Assert-Verdadero "49a. Sin filtro, el credito anulado no aparece" (-not ($cartera.creditos | Where-Object { $_.id -eq $credito2Id }))
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos?estado=ALL" -Token $tokenA
+$listaTodos = @($r.Body.datos.creditos)
+$totalConAll = [decimal]$r.Body.datos.totalCarteraPendiente
+Assert-Verdadero "49b. estado=ALL incluye el anulado y el pagado" ([bool]($listaTodos | Where-Object { $_.id -eq $credito2Id }) -and [bool]($listaTodos | Where-Object { $_.id -eq $creditoIdA }))
+
+# 50. Estado invalido -> 400
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos?estado=xyz" -Token $tokenA
+Assert-Status "50. Filtro de estado invalido" 400 $r.Status
+
+# 51. Total de cartera = suma de saldos de los activos, y el total no cambia con el filtro de estado
+$sumaActivos = [decimal]0
+foreach ($c in @($cartera.creditos)) { $sumaActivos += [decimal]$c.saldoPendiente }
+Assert-Verdadero "51a. totalCarteraPendiente = suma de saldos activos" (([decimal]$cartera.totalCarteraPendiente -eq $sumaActivos) -and ($sumaActivos -gt 0)) "(total $($cartera.totalCarteraPendiente), suma $sumaActivos)"
+Assert-Verdadero "51b. El total es el mismo con estado=ALL y estado=PAGADO_TOTAL" (($totalConAll -eq $sumaActivos) -and ($totalConPagados -eq $sumaActivos)) "(ALL $totalConAll, PAGADO_TOTAL $totalConPagados, activos $sumaActivos)"
+
+# 52. Orden: del mas antiguo al mas reciente
+$fechas = @($listaTodos | ForEach-Object { [datetime]$_.fechaCredito })
+$ordenado = $true
+for ($i = 1; $i -lt $fechas.Count; $i++) { if ($fechas[$i] -lt $fechas[$i - 1]) { $ordenado = $false } }
+Assert-Verdadero "52. La cartera viene del mas antiguo al mas reciente" ($ordenado -and ($fechas.Count -ge 2)) "(creditos: $($fechas.Count))"
+
+# 53. Filtro por cliente: solo creditos de ese cliente, total = saldo activo del cliente
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos?clienteId=$clienteVentaId" -Token $tokenA
+$delCliente = @($r.Body.datos.creditos)
+$sumaCliente = [decimal]0
+foreach ($c in $delCliente) { $sumaCliente += [decimal]$c.saldoPendiente }
+Assert-Verdadero "53a. clienteId trae solo ese cliente e incluye su fiado" ([bool]($delCliente | Where-Object { $_.id -eq $creditoAuto.id }) -and (@($delCliente | Where-Object { $_.clienteId -ne $clienteVentaId }).Count -eq 0))
+Assert-Verdadero "53b. El total con clienteId es el saldo de ese cliente" ([decimal]$r.Body.datos.totalCarteraPendiente -eq $sumaCliente) "(total $($r.Body.datos.totalCarteraPendiente), suma $sumaCliente)"
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos?clienteId=$clienteVentaId" -Token $tokenB
+Assert-Verdadero "53c. B filtra por el cliente de A: lista vacia y total 0" (($r.Status -eq 200) -and (@($r.Body.datos.creditos).Count -eq 0) -and ([decimal]$r.Body.datos.totalCarteraPendiente -eq 0))
+
+# 54. Editar cliente
+$r = Invoke-Api -Method Put -Url "$BaseUrl/api/creditos/clientes/$clienteVentaId" -Token $tokenA -BodyObj @{ nombre = "Cliente Editado $sufijo"; telefono = "3111111111" }
+Assert-Status "54a. A edita su cliente" 200 $r.Status
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos/clientes" -Token $tokenA
+$editado = $r.Body.datos | Where-Object { $_.id -eq $clienteVentaId }
+Assert-Verdadero "54b. El cambio se ve en el listado" (($editado.nombre -eq "Cliente Editado $sufijo") -and ($editado.telefono -eq "3111111111"))
+$r = Invoke-Api -Method Put -Url "$BaseUrl/api/creditos/clientes/$clienteVentaId" -Token $tokenB -BodyObj @{ nombre = "Hackeado" }
+Assert-Status "54c. B edita el cliente de A" 404 $r.Status
+$r = Invoke-Api -Method Put -Url "$BaseUrl/api/creditos/clientes/$clienteVentaId" -Token $tokenA -BodyObj @{ nombre = "" }
+Assert-Status "54d. Editar cliente con nombre vacio" 400 $r.Status
 
 # --- Resumen ---
 Write-Host ""

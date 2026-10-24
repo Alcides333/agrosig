@@ -73,6 +73,7 @@ try {
         "items_compra" = "SELECT COUNT(*) FROM items_compra ic JOIN compras c ON ic.compra_id = c.id WHERE c.usuario_id IN ($listaIds);"
         "compras"     = "SELECT COUNT(*) FROM compras WHERE usuario_id IN ($listaIds);"
         "proveedores" = "SELECT COUNT(*) FROM proveedores WHERE usuario_id IN ($listaIds);"
+        "pagos_credito" = "SELECT COUNT(*) FROM pagos_credito pc JOIN creditos c ON pc.credito_id = c.id WHERE c.usuario_id IN ($listaIds);"
         "creditos"    = "SELECT COUNT(*) FROM creditos WHERE usuario_id IN ($listaIds);"
         "ventas"      = "SELECT COUNT(*) FROM ventas WHERE usuario_id IN ($listaIds);"
         "productos"   = "SELECT COUNT(*) FROM productos WHERE usuario_id IN ($listaIds);"
@@ -85,7 +86,7 @@ try {
     Write-Host "Usuarios 'smoketest*' encontrados: $($listaIds.Split(',').Count)" -ForegroundColor Cyan
     foreach ($tabla in $conteos.Keys) {
         $n = (Invoke-Sql $conteos[$tabla]) -join ""
-        Write-Host ("  {0,-13} {1} fila(s)" -f $tabla, $n.Trim())
+        Write-Host ("  {0,-14} {1} fila(s)" -f $tabla, $n.Trim())
     }
     Write-Host ""
 
@@ -101,6 +102,7 @@ DELETE iv FROM items_venta iv JOIN ventas v ON iv.venta_id = v.id WHERE v.usuari
 DELETE ic FROM items_compra ic JOIN compras c ON ic.compra_id = c.id WHERE c.usuario_id IN ($listaIds);
 DELETE FROM compras WHERE usuario_id IN ($listaIds);
 DELETE FROM proveedores WHERE usuario_id IN ($listaIds);
+DELETE pc FROM pagos_credito pc JOIN creditos c ON pc.credito_id = c.id WHERE c.usuario_id IN ($listaIds);
 DELETE FROM creditos WHERE usuario_id IN ($listaIds);
 DELETE FROM ventas WHERE usuario_id IN ($listaIds);
 DELETE FROM productos WHERE usuario_id IN ($listaIds);

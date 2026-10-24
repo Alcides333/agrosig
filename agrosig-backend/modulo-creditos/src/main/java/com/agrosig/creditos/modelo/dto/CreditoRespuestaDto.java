@@ -20,4 +20,5 @@ public class CreditoRespuestaDto {
     private String descripcion;
     private String estado;
     private Long ventaId;
+    private Long clienteId;
 }

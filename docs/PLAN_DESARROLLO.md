@@ -179,6 +179,7 @@ Antes de implementar, comparar **Expo Push API** (el backend llama directamente 
 - Respaldos automáticos de la base de datos.
 - Landing page del producto en **Vercel** (`agrosig.co`).
 - Publicación de la app en Google Play Store vía **Expo EAS Build** (al menos en Internal Testing).
+- **Job de créditos vencidos con varias instancias** (anotado en el bloque (c)): si el backend se despliega con más de una instancia, el `@Scheduled` de las 7:00 a. m. corre en cada una. Hoy es inofensivo, porque es un solo `UPDATE` masivo e idempotente (la segunda instancia marca 0). Si el job crece (por ejemplo, si envía notificaciones), evaluar ShedLock u otro bloqueo distribuido para que corra una sola vez.
 
 **Criterio de terminado:** backend accesible en el dominio propio con HTTPS válido, respaldos verificados, app instalable desde Play Store (o Internal Testing), landing pública activa.
 

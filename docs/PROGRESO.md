@@ -295,6 +295,89 @@ Rama `feat/b-compras-backend`, creada desde `main`. Solo la subsección Backend 
 - `scripts/start-demo.ps1`: todos los pasos PASS, el backend respondió en `:8080`, exit 0. Después se detuvo el backend.
 - `mvn test` completo después de todo: BUILD SUCCESS, "All coverage checks have been met" en los 6 módulos con paquete `servicio`.
 
+## Bloque (c) Créditos — backend
+
+Rama `feat/c-creditos-backend`, creada desde `main`. Solo la subsección Backend de (c) en `PLAN_DESARROLLO.md`; la pantalla de cartera sigue pendiente (después de (h)/(a2)).
+
+**Qué se hizo:**
+- Migración `V8__crear_tabla_pagos_credito.sql`: `pagos_credito` (`credito_id`, `monto` DECIMAL(12,2), `fecha_pago` DATETIME(6), `observaciones` TEXT), FK a `creditos` con `ON DELETE RESTRICT`, índice en `credito_id`. No lleva `usuario_id` (el modelo de datos no lo tiene); la propiedad se valida a través del crédito.
+- **El historial de abonos empieza en esta versión (V8).** Los abonos registrados antes no tienen fila en `pagos_credito` y no se inventaron filas históricas. `creditos.monto_pagado` sigue siendo la fuente de verdad del saldo, así que en créditos viejos la suma del historial puede ser menor que `monto_pagado`.
+- Entidad `Pago` con `@Immutable` (columnas `updatable = false`). `PagoRepositorio` extiende `Repository`, no `JpaRepository`, así que solo tiene `save` y la consulta: no hay forma de editar ni borrar un abono desde el código.
+- **Abono:** `POST /api/creditos/{id}/pagos` con body `{monto, observaciones}` (EP-CRE-02), respuesta 201 con el crédito actualizado. **Se eliminó `PATCH /{id}/pago?monto=`** (decisión del usuario; la app no lo usaba). Reglas:
+  - `monto` > 0 y como máximo 10 enteros y 2 decimales, si no 400;
+  - crédito ajeno: 404;
+  - crédito ANULADO: 409 nuevo, "Este fiado fue anulado; no se le pueden registrar abonos". Antes se le podía abonar;
+  - crédito ya pagado: 409;
+  - abono mayor al saldo: 409.
+  
+  Un crédito VENCIDO pasa a PAGADO_PARCIAL o PAGADO_TOTAL. El `Pago` se guarda con el `Clock` en la misma transacción que actualiza el crédito.
+- **Concurrencia en el abono:** el crédito se lee con `PESSIMISTIC_WRITE` (`SELECT ... FOR UPDATE`), así que dos abonos simultáneos no pueden pasar el chequeo de saldo con el mismo valor.
+- `GET /api/creditos?estado=&clienteId=` devuelve `{creditos, totalCarteraPendiente}`:
+  - sin `estado` lista los activos (PENDIENTE, PAGADO_PARCIAL, VENCIDO), como dice EP-CRE-01;
+  - `estado` acepta PENDIENTE, PAGADO_PARCIAL, PAGADO_TOTAL, VENCIDO, ANULADO o ALL; un valor inválido da 400;
+  - orden del más antiguo al más reciente (`fecha_credito`, `id`);
+  - `CreditoRespuestaDto` ahora incluye `clienteId`.
+- `GET /api/creditos/{id}` y `GET /api/creditos/{id}/pagos` (en orden cronológico). Ajeno: 404. Se eliminó `GET /api/creditos/pendientes`, que quedó redundante con el filtro por defecto y no tenía uso.
+- `PUT /api/creditos/clientes/{id}`: edita nombre y teléfono. Ajeno o desactivado: 404. Nombre vacío: 400.
+- **Job de vencidos:**
+  - `CreditosVencidosJob` corre con `@Scheduled(cron = "${agrosig.creditos.job-vencidos.cron:0 0 7 * * *}", zone = "America/Bogota")` y `@EnableScheduling` en `AgroSigApplication`. Solo dispara y deja en el log cuántos créditos marcó.
+  - La lógica está en `CreditoServicio.marcarVencidos()`: un único `UPDATE` masivo `@Modifying` con `hoy = LocalDate.now(clock)`. Marca VENCIDO a todo crédito PENDIENTE o PAGADO_PARCIAL con `fecha_vencimiento < hoy`.
+  - No carga entidades: solo escribe `estado`, así que no puede pisar el `monto_pagado` de un abono simultáneo (decisión del usuario). Es idempotente por construcción.
+  - El cron se puede cambiar con la variable `AGROSIG_CREDITOS_JOBVENCIDOS_CRON`, solo para verificarlo.
+
+**Qué se probó (real):**
+- **Migración V8 en base temporal** `agrosig_verificacion` vacía: "Successfully applied 8 migrations", arranque OK. Después de escribir la entidad, segundo arranque sobre esa base: `ddl-auto=validate` pasó. Se borró la base temporal. Luego se aplicó a `agrosig_db` ("Successfully applied 1 migration… now at version v8").
+- **`mvn clean install`:** BUILD SUCCESS. `modulo-creditos` tiene 26 pruebas y 0 fallos (`CreditoServicioImplTest` 21, `ClienteServicioImplTest` 5). Cobertura de línea del paquete `servicio`: 100% (`CreditoServicioImpl` 41/41, `ClienteServicioImpl` 9/9). El check de JaCoCo pasa en los 6 módulos.
+- **Pruebas unitarias del job** (Clock fijo 2026-01-15 10:00 Bogotá):
+  - `marcarVencidos` llama al repositorio con `LocalDate` 2026-01-15 y devuelve su conteo;
+  - con el reloj a las 23:30 de Bogotá (ya 16 de enero en UTC), sigue usando el día 15.
+- **Job en vivo.** El borde y los estados excluidos dependen de la consulta SQL, así que se verificaron en una base temporal aparte. No se hizo sobre `agrosig_db` porque ahí hay un crédito real de otro usuario, vencido, que el job habría marcado VENCIDO.
+  - Primero se crearon, con el cron normal y por la API, cinco créditos:
+    - vencido ayer (PENDIENTE);
+    - vencido ayer con abono parcial (PAGADO_PARCIAL);
+    - vence hoy (PENDIENTE);
+    - vencido ayer y pagado completo (PAGADO_TOTAL);
+    - ANULADO, por una venta a crédito anulada; su fecha límite se fijó en ayer por SQL, en la base temporal.
+  - Luego se reinició con el cron cada 30 s. Resultado:
+    - **Primer disparo: "2 credito(s) marcado(s) como VENCIDO". Segundo disparo: "0"** (idempotencia).
+    - Vencido ayer, PENDIENTE: pasó a **VENCIDO**.
+    - Vencido ayer, PAGADO_PARCIAL: pasó a **VENCIDO**, con saldo intacto (6.000).
+    - **Vence hoy: sigue PENDIENTE** (borde: no se marca).
+    - PAGADO_TOTAL: **sin cambio**.
+    - ANULADO: **sin cambio**.
+    - Abono de 1.000 sobre el crédito VENCIDO: pasó a PAGADO_PARCIAL con saldo 9.000.
+  - Se borró la base temporal.
+- **Smoke test**, nuevos pasos 45–54:
+  - abono con observaciones, que queda en el historial;
+  - abono de 0 y abono sin monto: 400; abono mayor al saldo: 409; abono a fiado anulado: 409; los abonos rechazados no quedan en el historial;
+  - B ve el detalle o el historial de A: 404;
+  - pago completo: PAGADO_TOTAL y sale de la lista por defecto;
+  - filtro `PAGADO_TOTAL`; `ALL` incluye el anulado; estado inválido: 400;
+  - total = suma de saldos activos, igual con cualquier filtro de estado;
+  - orden ascendente;
+  - filtro por cliente con su total; B filtrando por un cliente de A: lista vacía y total 0;
+  - editar cliente: 200 y visible en el listado; B: 404; nombre vacío: 400.
+  
+  Además se adaptaron los pasos 13, 27, 31 y 32 al nuevo formato y al `POST /pagos`. **111/111 en dos corridas seguidas** (exit 0), antes y después de las correcciones del revisor (4 corridas en total), con cero "Error interno no controlado" en el log.
+- `scripts/limpiar-smoke.ps1`: agrega el conteo y el borrado de `pagos_credito` (con JOIN a `creditos`) antes de `creditos`. **Probado solo con `-WhatIf`** (6 filas de `pagos_credito`). No se ejecutó el borrado real; los usuarios `smoketest*` de estas corridas siguen en `agrosig_db`.
+
+**Revisor (subagente): sin hallazgos críticos. Se corrigió:**
+- *Importante:* una anulación de venta simultánea con un abono podía borrar el abono. `anular` leía el crédito sin bloqueo y, al guardarlo, escribía de vuelta `monto_pagado = 0`. Ahora `CreditoRepositorio.findByVentaId` (solo lo usa `anular`) también es `PESSIMISTIC_WRITE`. Si el abono confirma primero, la anulación ve el abono y responde 409; si la anulación va primero, el abono ve ANULADO y responde 409. En el log se ve `... venta_id=? for update`.
+- *Menor:* mensajes en español con tildes y vocabulario del negocio:
+  - "Este fiado ya está pagado por completo";
+  - "El abono es mayor a lo que le deben: $ 70.000", con el monto en formato de pesos (`$ 95.000`, coma decimal solo si hay centavos);
+  - "Crédito(s) obtenido(s)".
+- *Menor:* `FiltroEstadoCredito.ACTIVOS` ahora es inmodificable.
+
+**Decisiones / desviaciones:**
+- `totalCarteraPendiente` siempre suma los activos. Respeta `clienteId`, pero no el filtro de estado: así el consolidado de arriba en la pantalla no cambia al filtrar la lista.
+- `clienteId` de otro usuario: lista vacía y total 0, no 404. Es un filtro, no un acceso a un recurso, y no revela nada.
+- Editar un cliente no cambia `creditos.nombre_cliente`, que es una copia histórica del nombre en el momento del fiado (igual que `items_venta.nombre_producto`). Si la pantalla de cartera debe mostrar el nombre actual, se resuelve allí o con un JOIN en (c) móvil.
+- La respuesta del abono es el crédito actualizado. No incluye `ultimoPago` como el ejemplo de la spec; el historial está en `GET /{id}/pagos`.
+- El job abarca a todos los usuarios, porque es un proceso del sistema. En `PLAN_DESARROLLO.md`, bloque (k), quedó anotado: con varias instancias el job corre en cada una. Hoy es inofensivo porque es idempotente; evaluar ShedLock si crece.
+- Un crédito sin `fecha_vencimiento` nunca se marca vencido.
+- No hay endpoint para disparar el job a mano. El smoke test no lo cubre; se verificó con el cron acelerado, como se describe arriba.
+
 ## Pendientes / siguiente bloque
 
-Ver `docs/PLAN_DESARROLLO.md` para el orden completo (actualizado con el split backend/móvil de (b)/(c)/(d)). Próximo: la parte **backend** de (c) Créditos/cartera y (d) Dashboard, en ese orden (la de (b) Compras ya está, ver arriba); sus pantallas móviles quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).
+Ver `docs/PLAN_DESARROLLO.md` para el orden completo. La parte backend de (b) y (c) ya está (ver arriba). Próximo: la parte **backend** de (d) Dashboard, que puede usar `CreditoRepositorio.sumarSaldoPendiente` para `totalCarteraPendiente`. Las pantallas móviles de (b)/(c)/(d) quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).
