@@ -25,6 +25,7 @@
         <module>modulo-inventario</module>
         <module>modulo-ventas</module>
         <module>modulo-creditos</module>
+        <module>modulo-compras</module>
         <module>modulo-app</module>
     </modules>
 
@@ -71,6 +72,11 @@
             <dependency>
                 <groupId>com.agrosig</groupId>
                 <artifactId>modulo-creditos</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.agrosig</groupId>
+                <artifactId>modulo-compras</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

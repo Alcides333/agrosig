@@ -242,6 +242,47 @@ Rama `feat/e2-cobertura`, creada por el usuario desde `main` (que ya integra `fe
 
 **Pendiente ya resuelto del bloque anterior:** la nota de "cobertura justa, sin margen" de `modulo-inventario` y `modulo-creditos` que quedó en el bloque (e) ya no aplica — ambos están en 100% ahora.
 
+## Bloque (b) — Compras y proveedores (solo backend)
+
+Rama `feat/b-compras-backend`, creada desde `main`. Solo la subsección Backend de (b) en `PLAN_DESARROLLO.md`; la parte móvil sigue pendiente (después de (h)/(a2)).
+
+**Qué se hizo:**
+- **Módulo Maven nuevo `modulo-compras`** (`com.agrosig.compras`). El modelo de datos asigna `proveedores`/`compras`/`items_compra` a `modulo-compras`, y la regla 15 de `CLAUDE.md` ya preveía "compras de inventario". Depende de `compartido`, `seguridad` e `inventario`; `modulo-app` depende de él. Se agregó a `<modules>` y `dependencyManagement` del pom raíz. Sin librerías nuevas.
+- Migración `V7__crear_tablas_compras.sql`: `proveedores` (con `fecha_creacion`, soft delete por `activo`), `compras` (`proveedor_id` opcional, FK `ON DELETE SET NULL`), `items_compra` (FK a `compras` `ON DELETE CASCADE` y a `productos`). Índices en `usuario_id`, `fecha_compra`, `proveedor_id`, `compra_id`, `producto_id`.
+- `items_compra` guarda además `nombre_producto` (snapshot, igual que `items_venta`), para mostrar el detalle sin consultar productos.
+- **Proveedores** — `GET/POST /api/compras/proveedores`, `PUT/DELETE /api/compras/proveedores/{id}`. `DELETE` es soft delete; el listado solo muestra activos. Proveedor de otro usuario → 404. No hay control de nombre duplicado (la spec no lo pide).
+- **Compras** — `POST /api/compras` (`@Transactional`): proveedor opcional; proveedor ajeno → 404, desactivado → 409; producto ajeno → 404, desactivado → 409 ("El producto «X» está desactivado; no se le pueden registrar compras"). **Primero se validan todos los ítems y solo después se toca el stock**, así que un ítem inválido en cualquier posición no deja cambios (además del rollback de la transacción). Sube `stock_actual` y actualiza `precio_compra` al último costo (regla 7). Fecha con el `Clock` inyectado.
+- `GET /api/compras?desde=&hasta=&proveedorId=`: fechas ISO `yyyy-MM-dd`, `hasta` inclusivo (internamente `< hasta + 1 día`); `desde > hasta` devuelve lista vacía. Una sola consulta con `JOIN FETCH` de ítems y proveedor (sin N+1). `GET /api/compras/{id}` con `@EntityGraph` (ítems + proveedor); compra ajena → 404.
+- Validaciones (400): `cantidad` entre 1 y 100.000 (`@Max` para que una cantidad gigante no desborde `stock_actual`, que es `INT`); `precioUnitario` > 0 con `@Digits(8,2)`, porque `productos.precio_compra` es `DECIMAL(10,2)` y un valor mayor fallaría en la base con 500.
+- `GlobalExceptionHandler`: nuevo handler de `MethodArgumentTypeMismatchException` → 400 "El valor del parámetro 'x' no es válido". Sin esto, `?desde=abc` (o `/api/compras/abc`) respondía 500.
+
+**Qué se probó (real):**
+- Migración V7 en base temporal `agrosig_verificacion` vacía: "Successfully applied 7 migrations", arranque OK. Después de escribir las entidades se arrancó otra vez sobre esa base: `ddl-auto=validate` pasó. Se borró la base temporal. Luego se aplicó V7 a `agrosig_db` ("Successfully applied 1 migration... now at version v7").
+- `mvn clean install` (antes del revisor): BUILD SUCCESS, 9 módulos. `modulo-compras`: **18 pruebas, 0 fallos** (`CompraServicioImplTest` 12, `ProveedorServicioImplTest` 6). Incluye la prueba pedida: primer ítem válido + segundo ítem con producto desactivado → 409, sin tocar el stock ni el costo del primero y sin `save` de la compra ni del producto. Cobertura de línea del paquete `servicio`: **100%** (`CompraServicioImpl` 45/45, `ProveedorServicioImpl` 15/15). El check de JaCoCo pasa en todos los módulos.
+- Smoke test ampliado con los pasos 33–44 (proveedor CRUD y aislamiento, compra con y sin proveedor, stock 10→15 y costo 3000→3500, validaciones 400 —incluida cantidad > 100.000—, producto/proveedor de otro usuario → 404, producto desactivado → 409, **rollback con varios ítems** —stock y costo del primer producto sin cambios—, filtros `proveedorId` y `desde/hasta`, detalle, `desde=abc` → 400, proveedor desactivado → 409). **81/81 casos OK en dos corridas seguidas**, exit code 0. Cero "Error interno no controlado" en el log del backend.
+- `scripts/limpiar-smoke.ps1`: agrega `items_compra` → `compras` → `proveedores` (en ese orden, antes de `productos`/`usuarios`). Probado solo con `-WhatIf` (muestra los conteos de las tablas nuevas). **No se ejecutó el borrado real**; los usuarios `smoketest*` de estas corridas siguen en `agrosig_db`.
+
+**Revisor (subagente) — sin hallazgos críticos. Se corrigió:**
+- *Importante:* un total o subtotal que pasaba la validación pero no cabía en `DECIMAL(12,2)` (por ejemplo 100.000 × 99.999.999) respondía 500. Ahora se responde 409 "El total de la compra es demasiado grande..." antes de guardar.
+- *Importante:* un JSON mal formado o con un tipo incorrecto (`"cantidad": "abc"`) respondía 500. Se agregó un handler de `HttpMessageNotReadableException` → 400 "Los datos enviados no tienen el formato correcto" (aplica a todos los endpoints).
+- *Menor:* la suma de stock usa `Math.addExact`. Si desborda el `INT`, responde 409 en vez de dejar el stock negativo.
+- *Menor:* el paso 41b del smoke test calcula "hoy" en America/Bogota, no con la zona horaria del PC.
+- Después de las correcciones: `mvn clean install` verde, `modulo-compras` con **20 pruebas** (2 nuevas: total desbordado y stock desbordado), `CompraServicioImpl` 52/52 líneas. Smoke test **83/83 en dos corridas seguidas** (nuevos 38d y 38e), cero errores 500 en el log.
+
+**Anotados del revisor, sin corregir:**
+- La lista `items` de compras (y de ventas) no tiene `@Size(max)`. Va para (k0), con el consumo de recursos de OWASP API4.
+- `PUT` sobre un proveedor desactivado responde 200 y lo deja oculto. Falta decidir si debe dar 404 o reactivarlo; se decide con la pantalla móvil de proveedores.
+- El mensaje de 400 por parámetro inválido incluye el nombre técnico (`'desde'`). La app no debe mostrarlo tal cual.
+- Índice compuesto `(usuario_id, fecha_compra)` en `compras`: evaluarlo con EXPLAIN en (k0).
+
+**Decisiones / desviaciones:**
+- Total o subtotal que no cabe en la base → **409**, no 400 (no hay una excepción de validación en el servicio, y CLAUDE.md agrupa las reglas de negocio violadas en 409).
+- **Anular compras: no se implementó.** Ni la API REST, ni las HU/CU, ni el modelo de datos lo contemplan. Queda pendiente para cuando se especifique (con reversión de stock y 409 si deja stock negativo).
+- No se creó la columna `sincronizado` de `compras` (ventas tampoco la tiene); se agrega en el bloque offline.
+- `GET /api/compras` no está paginado (la spec dice "paginado"), igual que ventas; queda para (k0).
+- **Control de concurrencia sobre `stock_actual`** (compras y ventas): hoy es leer-modificar-guardar, así que dos operaciones simultáneas sobre el mismo producto pueden perder una actualización. No se implementa ahora; anotado en (k0) de `PLAN_DESARROLLO.md`.
+- Hallazgo de entorno: un `mvn -DskipTests install` (sin `clean`) al inicio del bloque falló en el check de JaCoCo de `modulo-usuarios` con datos de cobertura viejos en `target/`. Con `clean` pasó. `start-demo.ps1` usa `install -DskipTests` sin `clean`, así que podría fallar igual. No se investigó más ni se cambió el script (fuera del alcance); queda pendiente revisarlo (por ejemplo, `-Djacoco.skip=true` en ese comando).
+
 ## Pendientes / siguiente bloque
 
-Ver `docs/PLAN_DESARROLLO.md` para el orden completo (actualizado con el split backend/móvil de (b)/(c)/(d)). Próximo: la parte **backend** de (b) Compras, (c) Créditos/cartera y (d) Dashboard, en ese orden; sus pantallas móviles quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).
+Ver `docs/PLAN_DESARROLLO.md` para el orden completo (actualizado con el split backend/móvil de (b)/(c)/(d)). Próximo: la parte **backend** de (c) Créditos/cartera y (d) Dashboard, en ese orden (la de (b) Compras ya está, ver arriba); sus pantallas móviles quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).

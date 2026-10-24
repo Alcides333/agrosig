@@ -164,6 +164,9 @@ Antes de implementar, comparar **Expo Push API** (el backend llama directamente 
 - Escaneo de dependencias vulnerables (OWASP Dependency-Check o Dependabot).
 - Logs sin datos personales ni tokens (auditar los niveles `DEBUG` actuales).
 - Pruebas de carga con k6 sobre login, venta y listados, con las metas exactas ya documentadas: **RNF-REN-01** (95% de peticiones &lt;2s con 50 usuarios concurrentes), **RNF-REN-02** (throughput ≥100 req/s con &lt;2s de respuesta). Corregir lo que aparezca: índices, consultas N+1, paginación, pool de conexiones HikariCP.
+- **Control de concurrencia sobre `stock_actual`** en compras y ventas: hoy es leer-modificar-guardar, así que dos operaciones simultáneas sobre el mismo producto pueden perder una actualización. Evaluar actualización atómica en SQL (`UPDATE productos SET stock_actual = stock_actual + :n WHERE id = :id`, con condición `stock_actual >= :n` en ventas) frente a bloqueo optimista con `@Version`, y validarlo con la prueba de carga (anotado en el bloque (b)).
+- Límite de tamaño (`@Size(max)`) en la lista `items` de compras y ventas (OWASP API4, consumo de recursos sin límite), y evaluar con EXPLAIN un índice compuesto `compras(usuario_id, fecha_compra)` (hallazgos menores del revisor en (b)).
+- Paginación de `GET /api/compras` (la spec dice "historial paginado"; hoy devuelve lista completa, igual que ventas).
 - Spring Boot Actuator para monitoreo básico.
 - Verificación contra RNF-SEG-01 a 06: HTTPS/TLS 1.2+, BCrypt ≥10, JWT ≤24h, ningún endpoint sin autenticación salvo `/auth/**`, tokens solo en `expo-secure-store`, sanitización de entradas.
 

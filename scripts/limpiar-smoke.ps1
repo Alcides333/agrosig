@@ -70,6 +70,9 @@ try {
     # --- 2. Diagnóstico: cuántas filas se borrarían en cada tabla ---
     $conteos = [ordered]@{
         "items_venta" = "SELECT COUNT(*) FROM items_venta iv JOIN ventas v ON iv.venta_id = v.id WHERE v.usuario_id IN ($listaIds);"
+        "items_compra" = "SELECT COUNT(*) FROM items_compra ic JOIN compras c ON ic.compra_id = c.id WHERE c.usuario_id IN ($listaIds);"
+        "compras"     = "SELECT COUNT(*) FROM compras WHERE usuario_id IN ($listaIds);"
+        "proveedores" = "SELECT COUNT(*) FROM proveedores WHERE usuario_id IN ($listaIds);"
         "creditos"    = "SELECT COUNT(*) FROM creditos WHERE usuario_id IN ($listaIds);"
         "ventas"      = "SELECT COUNT(*) FROM ventas WHERE usuario_id IN ($listaIds);"
         "productos"   = "SELECT COUNT(*) FROM productos WHERE usuario_id IN ($listaIds);"
@@ -82,7 +85,7 @@ try {
     Write-Host "Usuarios 'smoketest*' encontrados: $($listaIds.Split(',').Count)" -ForegroundColor Cyan
     foreach ($tabla in $conteos.Keys) {
         $n = (Invoke-Sql $conteos[$tabla]) -join ""
-        Write-Host ("  {0,-12} {1} fila(s)" -f $tabla, $n.Trim())
+        Write-Host ("  {0,-13} {1} fila(s)" -f $tabla, $n.Trim())
     }
     Write-Host ""
 
@@ -95,6 +98,9 @@ try {
     $sqlBorrado = @"
 START TRANSACTION;
 DELETE iv FROM items_venta iv JOIN ventas v ON iv.venta_id = v.id WHERE v.usuario_id IN ($listaIds);
+DELETE ic FROM items_compra ic JOIN compras c ON ic.compra_id = c.id WHERE c.usuario_id IN ($listaIds);
+DELETE FROM compras WHERE usuario_id IN ($listaIds);
+DELETE FROM proveedores WHERE usuario_id IN ($listaIds);
 DELETE FROM creditos WHERE usuario_id IN ($listaIds);
 DELETE FROM ventas WHERE usuario_id IN ($listaIds);
 DELETE FROM productos WHERE usuario_id IN ($listaIds);

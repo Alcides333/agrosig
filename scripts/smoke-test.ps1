@@ -4,6 +4,8 @@
     correctos (401 sin token, 401 login malo, 404 entre usuarios).
     Bloque 2: categorías y productos (duplicados, búsqueda/filtro, aislamiento,
     estado de stock calculado).
+    Bloque 4: ventas y anulación. Bloque b: proveedores y compras (stock y
+    costo, validaciones, rollback, filtros, aislamiento).
     Repetible: usa correos con sufijo de fecha/hora en cada corrida.
 #>
 param(
@@ -312,6 +314,150 @@ Assert-Status "32a. Anular venta a credito sin abonos" 200 $r.Status
 $r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenA
 $credito2Estado = ($r.Body.datos | Where-Object { $_.id -eq $credito2Id }).estado
 Assert-Verdadero "32b. El credito paso a estado ANULADO" ($credito2Estado -eq "ANULADO") "(obtuvo: '$credito2Estado')"
+
+# ===== Bloque b: compras y proveedores =====
+
+# 33. A crea un proveedor
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras/proveedores" -Token $tokenA -BodyObj @{
+    nombre = "Proveedor Smoke $sufijo"; telefono = "3001112233"; productosQueSuministra = "Concentrados"
+}
+Assert-Status "33. A crea un proveedor" 201 $r.Status
+$proveedorIdA = $r.Body.datos.id
+
+# 34. B no ve el proveedor de A en su listado
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras/proveedores" -Token $tokenB
+$bVeProveedorDeA = $r.Body.datos -and ($r.Body.datos | Where-Object { $_.id -eq $proveedorIdA })
+Assert-Verdadero "34. B no ve el proveedor de A en su listado" ((-not $bVeProveedorDeA) -and $r.Status -eq 200) "(status $($r.Status))"
+
+# 35. B intenta PUT/DELETE sobre el proveedor de A -> 404
+$r = Invoke-Api -Method Put -Url "$BaseUrl/api/compras/proveedores/$proveedorIdA" -Token $tokenB -BodyObj @{ nombre = "Intento de B" }
+Assert-Status "35a. B hace PUT al proveedor de A" 404 $r.Status
+$r = Invoke-Api -Method Delete -Url "$BaseUrl/api/compras/proveedores/$proveedorIdA" -Token $tokenB
+Assert-Status "35b. B hace DELETE al proveedor de A" 404 $r.Status
+
+# 36. A crea un producto (stock 10, costo 3000) y le compra 5 a 3500 -> stock 15 y costo 3500
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenA -BodyObj @{
+    nombre = "Producto Compra Test $sufijo"; precioCompra = 3000; precioVenta = 5000; stockActual = 10; stockMinimo = 2
+}
+Assert-Status "36a. A crea producto para pruebas de compra" 201 $r.Status
+$productoCompraId = $r.Body.datos.id
+
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    proveedorId = $proveedorIdA; observaciones = "Compra smoke"
+    items = @(@{ productoId = $productoCompraId; cantidad = 5; precioUnitario = 3500 })
+}
+Assert-Status "36b. A registra compra con proveedor" 201 $r.Status
+$compraIdA = $r.Body.datos.id
+Assert-Verdadero "36c. Total de la compra (5 x 3500 = 17500)" ($r.Body.datos.total -eq 17500) "(obtuvo: $($r.Body.datos.total))"
+
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos/$productoCompraId" -Token $tokenA
+Assert-Verdadero "36d. Stock sube tras la compra (10+5=15)" ($r.Body.datos.stockActual -eq 15) "(obtuvo: $($r.Body.datos.stockActual))"
+Assert-Verdadero "36e. precioCompra actualizado al ultimo costo (3500)" ($r.Body.datos.precioCompra -eq 3500) "(obtuvo: $($r.Body.datos.precioCompra))"
+
+# 37. Compra sin proveedor -> 201, stock 15+1=16
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(@{ productoId = $productoCompraId; cantidad = 1; precioUnitario = 3600 })
+}
+Assert-Status "37a. A registra compra sin proveedor" 201 $r.Status
+Assert-Verdadero "37b. La compra queda sin proveedor" ($null -eq $r.Body.datos.proveedorId)
+
+# 38. Validaciones -> 400
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(@{ productoId = $productoCompraId; cantidad = 0; precioUnitario = 3500 })
+}
+Assert-Status "38a. Compra con cantidad 0" 400 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(@{ productoId = $productoCompraId; cantidad = 1; precioUnitario = 0 })
+}
+Assert-Status "38b. Compra con precio 0" 400 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(@{ productoId = $productoCompraId; cantidad = 100001; precioUnitario = 3500 })
+}
+Assert-Status "38c. Compra con cantidad mayor a 100.000" 400 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(@{ productoId = $productoCompraId; cantidad = "abc"; precioUnitario = 3500 })
+}
+Assert-Status "38d. Compra con cantidad no numerica (JSON mal formado)" 400 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(@{ productoId = $productoCompraId; cantidad = 100000; precioUnitario = 99999999 })
+}
+Assert-Status "38e. Compra con total que no cabe en la base -> 409 (no 500)" 409 $r.Status
+
+# 39. B no puede comprar con el producto ni con el proveedor de A -> 404
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenB -BodyObj @{
+    items = @(@{ productoId = $productoCompraId; cantidad = 1; precioUnitario = 100 })
+}
+Assert-Status "39a. B compra con producto de A" 404 $r.Status
+
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenB -BodyObj @{
+    nombre = "Producto B Compra $sufijo"; precioCompra = 100; precioVenta = 200; stockActual = 1; stockMinimo = 0
+}
+$productoIdB = $r.Body.datos.id
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenB -BodyObj @{
+    proveedorId = $proveedorIdA; items = @(@{ productoId = $productoIdB; cantidad = 1; precioUnitario = 100 })
+}
+Assert-Status "39b. B compra con proveedor de A" 404 $r.Status
+
+# 40. Producto desactivado -> 409, y rollback: el stock del primer item (valido) no cambia
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenA -BodyObj @{
+    nombre = "Producto Desactivado Compra $sufijo"; precioCompra = 1000; precioVenta = 2000; stockActual = 4; stockMinimo = 1
+}
+$productoDesactivadoId = $r.Body.datos.id
+$r = Invoke-Api -Method Delete -Url "$BaseUrl/api/inventario/productos/$productoDesactivadoId" -Token $tokenA
+Assert-Verdadero "40a. A desactiva un producto" ($r.Status -eq 200 -or $r.Status -eq 204) "(status $($r.Status))"
+
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(@{ productoId = $productoDesactivadoId; cantidad = 1; precioUnitario = 1000 })
+}
+Assert-Status "40b. Compra de un producto desactivado" 409 $r.Status
+
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    items = @(
+        @{ productoId = $productoCompraId; cantidad = 7; precioUnitario = 9999 },
+        @{ productoId = $productoDesactivadoId; cantidad = 1; precioUnitario = 1000 }
+    )
+}
+Assert-Status "40c. Compra con item valido + item desactivado" 409 $r.Status
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/inventario/productos/$productoCompraId" -Token $tokenA
+Assert-Verdadero "40d. Rollback: stock y costo del primer item sin cambio (16, 3600)" (($r.Body.datos.stockActual -eq 16) -and ($r.Body.datos.precioCompra -eq 3600)) "(obtuvo: stock $($r.Body.datos.stockActual), costo $($r.Body.datos.precioCompra))"
+
+# 41. Filtros del listado
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras?proveedorId=$proveedorIdA" -Token $tokenA
+$soloEseProveedor = $r.Body.datos -and (@($r.Body.datos | Where-Object { $_.proveedorId -ne $proveedorIdA }).Count -eq 0) -and ($r.Body.datos | Where-Object { $_.id -eq $compraIdA })
+Assert-Verdadero "41a. Filtro por proveedor devuelve solo sus compras e incluye la de hoy" ([bool]$soloEseProveedor)
+
+# "Hoy" en America/Bogota, igual que el Clock del backend (no la zona del PC)
+$hoy = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId((Get-Date), "SA Pacific Standard Time").ToString("yyyy-MM-dd")
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras?desde=$hoy&hasta=$hoy" -Token $tokenA
+$incluyeCompraHoy = $r.Body.datos -and ($r.Body.datos | Where-Object { $_.id -eq $compraIdA })
+Assert-Verdadero "41b. desde=hoy&hasta=hoy incluye la compra de hoy" ([bool]$incluyeCompraHoy)
+
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras" -Token $tokenB
+$bVeCompraDeA = $r.Body.datos -and ($r.Body.datos | Where-Object { $_.id -eq $compraIdA })
+Assert-Verdadero "41c. B no ve la compra de A en su listado" (-not $bVeCompraDeA)
+
+# 42. Detalle de la compra con sus items; B -> 404
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras/$compraIdA" -Token $tokenA
+Assert-Status "42a. A consulta el detalle de su compra" 200 $r.Status
+$itemDetalle = @($r.Body.datos.items)[0]
+Assert-Verdadero "42b. El detalle trae el item y el proveedor" (($itemDetalle.productoId -eq $productoCompraId) -and ($itemDetalle.cantidad -eq 5) -and ($r.Body.datos.proveedorNombre -eq "Proveedor Smoke $sufijo"))
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras/$compraIdA" -Token $tokenB
+Assert-Status "42c. B consulta la compra de A" 404 $r.Status
+
+# 43. Fecha con formato invalido -> 400 (no 500)
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras?desde=abc" -Token $tokenA
+Assert-Status "43. Filtro desde con formato invalido" 400 $r.Status
+
+# 44. A desactiva su proveedor: desaparece del listado y no se puede usar en compras nuevas
+$r = Invoke-Api -Method Delete -Url "$BaseUrl/api/compras/proveedores/$proveedorIdA" -Token $tokenA
+Assert-Status "44a. A desactiva su proveedor" 200 $r.Status
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/compras/proveedores" -Token $tokenA
+$sigueListado = $r.Body.datos -and ($r.Body.datos | Where-Object { $_.id -eq $proveedorIdA })
+Assert-Verdadero "44b. El proveedor desactivado no aparece en el listado" (-not $sigueListado)
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenA -BodyObj @{
+    proveedorId = $proveedorIdA; items = @(@{ productoId = $productoCompraId; cantidad = 1; precioUnitario = 3500 })
+}
+Assert-Status "44c. Compra con proveedor desactivado" 409 $r.Status
 
 # --- Resumen ---
 Write-Host ""

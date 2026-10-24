@@ -4,10 +4,12 @@ import com.agrosig.compartido.dto.ApiRespuesta;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -41,6 +43,18 @@ public class GlobalExceptionHandler {
                         .mensaje("Error de validacion en los datos enviados")
                         .datos(errores)
                         .build());
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiRespuesta<Void>> handleTipoParametro(MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiRespuesta.error("El valor del parámetro '" + ex.getName() + "' no es válido"));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiRespuesta<Void>> handleCuerpoIlegible(HttpMessageNotReadableException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiRespuesta.error("Los datos enviados no tienen el formato correcto"));
     }
 
     @ExceptionHandler(Exception.class)
