@@ -455,6 +455,104 @@ Rama `feat/d-dashboard-backend`, creada desde `main`. Solo la subsección Backen
 - `ventasMes` usa como tope el inicio del mes siguiente y no "ahora". Como no hay ventas con fecha futura, da lo mismo, y no depende de la hora.
 - `ventasExcluidasDeGanancia = 0` en el smoke: la API ya no puede crear ítems sin `precio_compra`. Ese caso lo cubren la prueba unitaria y el volumen (13 ventas excluidas, verificadas contra SQL).
 
+## Bloque (h) — Actualizar Expo SDK 51 → 58
+
+Rama `feat/h-expo-sdk`. Destino elegido por el usuario: **SDK 58**, la estable más reciente (anunciada el 15-oct-2026).
+- El Expo Go de Google Play pasa a 58 "en unas semanas".
+- Mientras tanto, Expo Go 58 se instala desde expo.dev/go o con `npx expo start` + tecla `a` por USB.
+
+**Versiones:**
+
+| | Antes | Después |
+|---|---|---|
+| expo | 51.0.36 | 58.0.19 |
+| react / react-dom | 18.2.0 / — | 19.3.0 / 19.3.0 |
+| react-native | 0.74.5 | 0.88.0 |
+| expo-router | 3.5.23 | 58.0.26 |
+| expo-secure-store | 13.0.2 | 58.0.2 |
+| expo-linear-gradient | 13.0.2 (sin declarar) | 58.0.3 |
+| react-native-gifted-charts | 1.4.77 | 1.4.81 |
+| react-native-svg / safe-area / screens | 15.2.0 / 4.10.5 / 3.31.1 | 15.16.0 / 5.10.1 / 4.30.0 |
+| @expo/vector-icons | 14.0.3 | 15.1.1 |
+| typescript / @types/react | 5.3.3 / 18.2.79 | 6.0.3 / 19.3.0 |
+
+TypeScript 6 y `@types/react` 19.3 son las versiones que exige `npx expo install --fix` para SDK 57/58. No es una actualización por gusto.
+
+**Context7 (paso 0):**
+- Se agregó `.mcp.json` en la raíz, con alcance de proyecto y versionado.
+- Sus herramientas **no cargan en la sesión en que se crea**: hay que aprobarlo con `/mcp` en la próxima.
+- La investigación se hizo con las guías oficiales en la web: "How to upgrade to SDK 58", changelogs de SDK 57 y 58, y la guía de Expo Router 57 → 58.
+
+**Estrategia: tres etapas, un commit por etapa.**
+- No se hizo salto directo, para aislar la causa de cada fallo.
+- Tampoco se hizo una etapa por SDK: Expo Go solo abre el SDK actual, así que las intermedias no se pueden probar en el celular.
+
+| Etapa | Commit | Ajustes exigidos |
+|---|---|---|
+| 51 → 54 | `616945d` | Quitar `metro`/`metro-config`/`metro-runtime` fijados a mano. Declarar dependencias que se usaban sin declarar: `expo-linear-gradient`, `expo-font`, `babel-preset-expo` y `react-dom` = `react`. `tsconfig`: quitar `moduleResolution: "node"` (la base de Expo usa `bundler`). |
+| 54 → 57 | `a715d36` | `useFocusEffect` pasa de `@react-navigation/native` (nunca declarado, ya no se expone) a `expo-router`, en inventario, historial y detalle de venta. `StyleSheet.absoluteFillObject` (eliminado) → `absoluteFill` en `LoadingOverlay`. `tsconfig` `lib` `es2017` → `ESNext` (sin DOM) para `Promise.finally` e `Intl` `dateStyle`. `app.json`: `splash` en la raíz ya no es válido; el mismo color pasa al plugin `expo-splash-screen`, declarado. |
+| 57 → 58 | `a0d7638` | Dashboard: se quita la prop `backgroundColor` de `StatusBar` (eliminada en RN 0.87). Se regenera el `package-lock`. Notas en PLAN_DESARROLLO (l) y (k0). |
+| Áreas seguras | `1a3477e` | Ver abajo. |
+
+**Por qué cada dependencia nueva es necesaria:**
+- `expo-linear-gradient`: `gifted-charts` hace `require('expo-linear-gradient')` y lanza "Gradient package was not found" si no está.
+- `expo-font`: dependencia par obligatoria de `@expo/vector-icons`.
+- `babel-preset-expo`: lo usa `babel.config.js`. Ya no queda en el nivel superior de `node_modules` y el bundle fallaba.
+- `react-dom`: dependencia par opcional de expo-router. Si no se fija, npm resuelve la última versión (19.3.1), que choca con el `react` del SDK (ERESOLVE). La plantilla oficial de Expo también lo declara.
+- `expo-splash-screen`: es la única forma válida de conservar el color del splash.
+
+**Por qué se regeneró el `package-lock`:**
+- En las etapas 1 y 3, npm no podía actualizar en sitio: peers opcionales de expo-router como `react-dom` y `@expo/ui` (este último arrastra `react-native-worklets`) se resolvían a versiones incompatibles.
+- Solución: borrar `node_modules` y el lock y reinstalar desde `package.json`.
+- Comprobación final pedida: `rm -rf node_modules && npm ci`, como en EAS Build.
+- Además, un script que compara los imports de `app/` y `src/` (y el preset de `babel.config.js`) contra `package.json`: **0 paquetes usados sin declarar**.
+
+**Compatibilidad Android:**
+- `minSdk = 24` (Android 7.0), verificado en `node_modules/react-native/gradle/libs.versions.toml` y en el plugin de autolinking de Expo, en SDK 57 y en SDK 58. Es el mismo en los dos, así que no hubo que quedarse en 57.
+- API 24 o superior cubre ~99,1% de los Android activos (datos de Google en Android Studio, corte 1-dic-2025).
+- RNF-POR-01 (API 21) queda anotado para actualizarse en el bloque (l). Las pruebas en gama baja quedan anotadas en (k0).
+
+**Áreas seguras (edge-to-edge, obligatorio desde SDK 54)** — commit `1a3477e`:
+- 8 pantallas con encabezado verde (categorías, compra, inventario, formulario de producto, reportes, historial, registrar venta, detalle de venta):
+  - el `paddingTop: 52` fijo pasa a `insets.top + 28`, que en un celular con barra de 24 dp da lo mismo;
+  - el `paddingBottom` del contenido con scroll pasa a `Spacing.xxl + insets.bottom`, para que el botón Confirmar y el final de las listas no queden bajo la barra de gestos o de 3 botones.
+  - No hay botones fijos abajo: todos van al final del contenido con scroll.
+- Login y registro suman los insets arriba y abajo.
+- El dashboard ya usaba `SafeAreaView`.
+- `useSafeAreaInsets` funciona porque expo-router envuelve la app en `SafeAreaProvider` (`ExpoRoot`).
+- **Hallazgo del revisor (medio), corregido:** con la barra transparente, los íconos oscuros de la barra de estado no se leían sobre el verde. Las 8 pantallas con encabezado verde ponen `StatusBar barStyle="light-content"`. Al volver al dashboard se recupera su `dark-content`.
+
+**Qué se probó (real):**
+- En cada etapa: `npx expo install --check` → "Dependencies are up to date"; `npx expo-doctor` → 18/18 (54), 21/21 (57) y 20/20 (58) sin problemas; `npx tsc --noEmit` sin errores; `npx expo export --platform android` exitoso.
+  - Tamaño del bundle Hermes: 3,84 MB en 54 y 3,7 MB en 57 y 58.
+- Después de `npm ci` limpio, en SDK 58: lo mismo, todo en verde. Se repitió después del commit de áreas seguras.
+- `npx expo start -c`: Metro arranca sin errores.
+- El hook de pre-commit (mvn test + tsc) pasó en los 4 commits.
+- Smoke test del backend con perfil demo: **140/140**. El bloque no toca backend; se corrió igual.
+- No se agregan pruebas JUnit: el bloque no toca servicios backend.
+- **No probado:** la app en un celular o emulador. Expo Go 58 todavía no está en la Play Store y aquí no hay dispositivo. Ver la lista de abajo.
+
+**Revisor (subagente):** sin hallazgos críticos.
+- Medio: contraste de la barra de estado. Corregido.
+- Bajo: TypeScript 6 sin justificación. Justificado arriba.
+- Fuera del bloque: el interceptor 401 de `src/lib/axios.ts` solo borra el almacenamiento. No limpia el store, no lleva al login y no muestra "Tu sesión ha expirado…". Ya pasaba antes y queda para (a2).
+
+**Pantallas para probar en el celular** con Expo Go 58:
+1. Arranque: con sesión guardada entra al dashboard; sin sesión, al login.
+2. Login: mostrar/ocultar contraseña, error de credenciales, el teclado no tapa campos.
+3. Registro.
+4. Dashboard: gráfico de barras, barra de estado oscura sobre fondo claro, botón de salir.
+5. Inventario: lista, deslizar para actualizar, se recarga al volver del formulario, encabezado bajo la barra de estado, barra de estado clara.
+6. Formulario de producto: crear y editar, teclado numérico, el teclado no tapa campos, el botón Guardar no queda bajo la barra de navegación.
+7. Categorías: crear, editar y desactivar.
+8. Registrar venta: buscar, − / +, total visible, el botón Confirmar no queda bajo la barra de navegación.
+9. Historial de ventas: se recarga al volver del detalle.
+10. Detalle de venta: anular con confirmación.
+11. Registrar compra (sigue siendo maqueta).
+12. Reportes: gráfico de líneas.
+13. Cerrar sesión, y que el botón Atrás de Android no vuelva a pantallas protegidas.
+14. Splash verde al abrir.
+
 ## Pendientes / siguiente bloque
 
-Ver `docs/PLAN_DESARROLLO.md` para el orden completo. La parte backend de (b), (c) y (d) ya está (ver arriba). Las pantallas móviles de (b)/(c)/(d) quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).
+Ver `docs/PLAN_DESARROLLO.md` para el orden completo. Ya están la parte backend de (b), (c) y (d) y la actualización de Expo (h). Sigue (a2), las correcciones de la prueba manual en celular, ya sobre SDK 58; ahí entra también el interceptor 401. Después, las pantallas móviles de (b)/(c)/(d).
