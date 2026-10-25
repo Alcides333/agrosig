@@ -8,6 +8,8 @@
     costo, validaciones, rollback, filtros, aislamiento).
     Bloque c: abonos con historial, cartera filtrada con total, detalle de
     crédito y edición de clientes (el job de vencidos se verifica aparte).
+    Bloque d: resumen del dashboard con cifras exactas sobre datos conocidos
+    y aislamiento (un usuario nuevo sin datos ve todo en cero).
     Repetible: usa correos con sufijo de fecha/hora en cada corrida.
 #>
 param(
@@ -546,6 +548,120 @@ $r = Invoke-Api -Method Put -Url "$BaseUrl/api/creditos/clientes/$clienteVentaId
 Assert-Status "54c. B edita el cliente de A" 404 $r.Status
 $r = Invoke-Api -Method Put -Url "$BaseUrl/api/creditos/clientes/$clienteVentaId" -Token $tokenA -BodyObj @{ nombre = "" }
 Assert-Status "54d. Editar cliente con nombre vacio" 400 $r.Status
+
+# =====================================================================
+# Bloque d: dashboard. Usuarios nuevos con datos conocidos: cada cifra se
+# compara contra el valor EXACTO esperado, no solo el 200.
+# =====================================================================
+$emailDashA = "smoketestDashA_$sufijo@agrosig.test"
+$emailDashB = "smoketestDashB_$sufijo@agrosig.test"
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/auth/registro" -BodyObj @{ nombre = "Smoke Dash A"; email = $emailDashA; contrasena = $clave }
+Assert-Status "60a. Registrar usuario dashboard A" 201 $r.Status
+$tokenDashA = $r.Body.datos.token
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/auth/registro" -BodyObj @{ nombre = "Smoke Dash B"; email = $emailDashB; contrasena = $clave }
+Assert-Status "60b. Registrar usuario dashboard B" 201 $r.Status
+$tokenDashB = $r.Body.datos.token
+
+# P1 normal, P2 queda en stock bajo, P3 sin stock con minimo (alerta), P4 sin stock con minimo 0 (sin alerta)
+$productosDash = @{}
+foreach ($p in @(
+    @{ clave = "P1"; nombre = "Dash Concentrado $sufijo"; precioCompra = 80000; precioVenta = 95000; stockActual = 10; stockMinimo = 2 },
+    @{ clave = "P2"; nombre = "Dash Vacuna $sufijo"; precioCompra = 10000; precioVenta = 14500; stockActual = 3; stockMinimo = 5 },
+    @{ clave = "P3"; nombre = "Dash Bebedero $sufijo"; precioCompra = 20000; precioVenta = 30000; stockActual = 0; stockMinimo = 1 },
+    @{ clave = "P4"; nombre = "Dash Comedero $sufijo"; precioCompra = 15000; precioVenta = 25000; stockActual = 0; stockMinimo = 0 }
+)) {
+    $r = Invoke-Api -Method Post -Url "$BaseUrl/api/inventario/productos" -Token $tokenDashA -BodyObj @{
+        nombre = $p.nombre; precioCompra = $p.precioCompra; precioVenta = $p.precioVenta
+        stockActual = $p.stockActual; stockMinimo = $p.stockMinimo; unidadMedida = "unidad"
+    }
+    Assert-Status "60c. Dash A crea producto $($p.clave)" 201 $r.Status
+    $productosDash[$p.clave] = $r.Body.datos.id
+}
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/clientes" -Token $tokenDashA -BodyObj @{ nombre = "Cliente Dash $sufijo" }
+Assert-Status "60d. Dash A crea cliente" 201 $r.Status
+$clienteDashId = $r.Body.datos.id
+
+# Ventas en orden: V1 contado 2xP1, V2 contado 1xP2, V3 1xP1 (se anula), V5 fiado 1xP2 a 30 dias, V4 fiado 1xP1 a 2 dias
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenDashA -BodyObj @{ tipoPago = "CONTADO"; items = @(@{ productoId = $productosDash["P1"]; cantidad = 2 }) }
+Assert-Status "60e. V1 contado 2xP1" 201 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenDashA -BodyObj @{ tipoPago = "CONTADO"; items = @(@{ productoId = $productosDash["P2"]; cantidad = 1 }) }
+Assert-Status "60f. V2 contado 1xP2" 201 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenDashA -BodyObj @{ tipoPago = "CONTADO"; items = @(@{ productoId = $productosDash["P1"]; cantidad = 1 }) }
+Assert-Status "60g. V3 contado 1xP1" 201 $r.Status
+$r = Invoke-Api -Method Patch -Url "$BaseUrl/api/ventas/$($r.Body.datos.id)/anular" -Token $tokenDashA
+Assert-Status "60h. V3 anulada" 200 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenDashA -BodyObj @{ tipoPago = "CREDITO"; clienteId = $clienteDashId; diasParaPagar = 30; items = @(@{ productoId = $productosDash["P2"]; cantidad = 1 }) }
+Assert-Status "60i. V5 fiado 1xP2 a 30 dias" 201 $r.Status
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/ventas" -Token $tokenDashA -BodyObj @{ tipoPago = "CREDITO"; clienteId = $clienteDashId; diasParaPagar = 2; items = @(@{ productoId = $productosDash["P1"]; cantidad = 1 }) }
+Assert-Status "60j. V4 fiado 1xP1 a 2 dias" 201 $r.Status
+$ventaV4Id = $r.Body.datos.id
+
+# Compra 2xP1 a 82.000 sin proveedor (despues de las ventas: no cambia su costo historico)
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/compras" -Token $tokenDashA -BodyObj @{ items = @(@{ productoId = $productosDash["P1"]; cantidad = 2; precioUnitario = 82000 }) }
+Assert-Status "60k. Compra 2xP1 a 82.000" 201 $r.Status
+
+# Abono de 30.000 al fiado de V4
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/creditos" -Token $tokenDashA
+$creditoV4 = $r.Body.datos.creditos | Where-Object { $_.ventaId -eq $ventaV4Id }
+$r = Invoke-Api -Method Post -Url "$BaseUrl/api/creditos/$($creditoV4.id)/pagos" -Token $tokenDashA -BodyObj @{ monto = 30000 }
+Assert-Status "60l. Abono 30.000 al fiado de V4" 201 $r.Status
+
+# 61. Resumen de A: cifras exactas
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/dashboard/resumen" -Token $tokenDashA
+Assert-Status "61. GET /api/dashboard/resumen de A" 200 $r.Status
+$d = $r.Body.datos
+# ventas activas de hoy: 190.000 + 14.500 + 14.500 + 95.000 (V3 anulada no cuenta)
+Assert-Verdadero "61a. ventasHoy = 314.000" ([decimal]$d.ventasHoy -eq 314000) "(obtuvo: $($d.ventasHoy))"
+Assert-Verdadero "61b. ventasMes = 314.000" ([decimal]$d.ventasMes -eq 314000) "(obtuvo: $($d.ventasMes))"
+# (95.000-80.000)x2 + (14.500-10.000) + (14.500-10.000) + (95.000-80.000)
+Assert-Verdadero "61c. gananciaEstimadaMes = 54.000" ([decimal]$d.gananciaEstimadaMes -eq 54000) "(obtuvo: $($d.gananciaEstimadaMes))"
+Assert-Verdadero "61d. ventasExcluidasDeGanancia = 0" ($d.ventasExcluidasDeGanancia -eq 0) "(obtuvo: $($d.ventasExcluidasDeGanancia))"
+Assert-Verdadero "61e. productosSinStock = 2 (P3 y P4)" ($d.productosSinStock -eq 2) "(obtuvo: $($d.productosSinStock))"
+Assert-Verdadero "61f. productosStockBajo = 1 (P2)" ($d.productosStockBajo -eq 1) "(obtuvo: $($d.productosStockBajo))"
+# fiado V5 14.500 + fiado V4 (95.000 - 30.000)
+Assert-Verdadero "61g. totalCarteraPendiente = 79.500" ([decimal]$d.totalCarteraPendiente -eq 79500) "(obtuvo: $($d.totalCarteraPendiente))"
+# P2 + P3 (P4 tiene minimo 0) + fiado V4 que vence en 2 dias (V5 vence en 30)
+Assert-Verdadero "61h. alertasActivas = 3" ($d.alertasActivas -eq 3) "(obtuvo: $($d.alertasActivas))"
+
+$movs = @($d.ultimosMovimientos)
+$esperados = @(
+    @{ tipo = "ABONO"; monto = 30000; descripcion = "Abono de Cliente Dash $sufijo" },
+    @{ tipo = "COMPRA"; monto = 164000; descripcion = "Compra" },
+    @{ tipo = "VENTA"; monto = 95000; descripcion = "Venta fiada a Cliente Dash $sufijo" },
+    @{ tipo = "VENTA"; monto = 14500; descripcion = "Venta fiada a Cliente Dash $sufijo" },
+    @{ tipo = "VENTA"; monto = 14500; descripcion = "Venta de contado" }
+)
+$movsOk = $movs.Count -eq 5
+for ($i = 0; $movsOk -and $i -lt 5; $i++) {
+    $movsOk = ($movs[$i].tipo -eq $esperados[$i].tipo) -and ([decimal]$movs[$i].monto -eq $esperados[$i].monto) -and ($movs[$i].descripcion -eq $esperados[$i].descripcion)
+}
+$detalleMovs = ($movs | ForEach-Object { "$($_.tipo) $($_.monto) '$($_.descripcion)'" }) -join "; "
+Assert-Verdadero "61i. ultimosMovimientos: abono, compra, V4, V5, V2 en ese orden (sin V1 ni la anulada)" $movsOk "(obtuvo: $detalleMovs)"
+
+$serie = @($d.ventasUltimos7Dias)
+$hoyStr = (Get-Date).ToString("yyyy-MM-dd")
+$serieOk = $serie.Count -eq 7
+for ($i = 0; $serieOk -and $i -lt 7; $i++) {
+    $fechaEsperada = (Get-Date).Date.AddDays($i - 6).ToString("yyyy-MM-dd")
+    $totalEsperado = if ($i -eq 6) { 314000 } else { 0 }
+    $serieOk = ($serie[$i].fecha -eq $fechaEsperada) -and ([decimal]$serie[$i].total -eq $totalEsperado)
+}
+$detalleSerie = ($serie | ForEach-Object { "$($_.fecha)=$($_.total)" }) -join ", "
+Assert-Verdadero "61j. ventasUltimos7Dias: 7 dias consecutivos hasta hoy ($hoyStr), hoy 314.000 y el resto 0" $serieOk "(obtuvo: $detalleSerie)"
+
+# 62. B no ve nada de A: todo en cero
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/dashboard/resumen" -Token $tokenDashB
+Assert-Status "62. GET resumen de B" 200 $r.Status
+$b = $r.Body.datos
+$bEnCero = ([decimal]$b.ventasHoy -eq 0) -and ([decimal]$b.ventasMes -eq 0) -and ([decimal]$b.gananciaEstimadaMes -eq 0) `
+    -and ($b.ventasExcluidasDeGanancia -eq 0) -and ($b.productosSinStock -eq 0) -and ($b.productosStockBajo -eq 0) `
+    -and ([decimal]$b.totalCarteraPendiente -eq 0) -and ($b.alertasActivas -eq 0) -and (@($b.ultimosMovimientos).Count -eq 0) `
+    -and (@($b.ventasUltimos7Dias).Count -eq 7) -and (@($b.ventasUltimos7Dias | Where-Object { [decimal]$_.total -ne 0 }).Count -eq 0)
+Assert-Verdadero "62a. El resumen de B esta en cero (no ve datos de A)" $bEnCero "(obtuvo: $($b | ConvertTo-Json -Depth 5 -Compress))"
+
+# 63. Sin token
+$r = Invoke-Api -Method Get -Url "$BaseUrl/api/dashboard/resumen"
+Assert-Status "63. GET resumen sin token" 401 $r.Status
 
 # --- Resumen ---
 Write-Host ""

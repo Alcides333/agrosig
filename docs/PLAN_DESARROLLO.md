@@ -95,7 +95,9 @@ Completa lo que dejó pendiente el bloque 4 (que solo hizo alta/pago/listado bá
 
 ### Móvil (después de (h)/(a2))
 
-- `dashboard.tsx` reemplaza los datos hardcodeados (ganancia falsa, gráfico de barras inventado) por datos reales del endpoint.
+- `dashboard.tsx` reemplaza los datos hardcodeados (ganancia falsa, gráfico de barras inventado) por datos reales del endpoint. La gráfica usa `ventasUltimos7Dias` (7 días, de hoy−6 a hoy, días sin ventas en 0).
+- **`alertasActivas` es solo un conteo.** La pantalla debe permitir ver qué productos y qué fiados generan las alertas: productos con `GET /api/inventario/productos/stock-bajo` y fiados con `GET /api/creditos` (vencidos o que vencen en ≤ 3 días), o un endpoint de detalle si hace falta. Ojo: `stock-bajo` hoy usa `stock_actual <= stock_minimo` sin exigir `stock_minimo > 0`, así que también trae productos con mínimo 0 y stock 0, que la regla 10 no cuenta como alerta. Alinear antes de usarlo para el detalle.
+- Si `ventasExcluidasDeGanancia > 0`, mostrar un aviso corto junto a la ganancia (p. ej. "No incluye N ventas antiguas sin costo registrado").
 
 **Criterio de terminado (móvil):** el dashboard carga en menos de 2 segundos con datos de prueba (HU-DASH-01 CA-06).
 

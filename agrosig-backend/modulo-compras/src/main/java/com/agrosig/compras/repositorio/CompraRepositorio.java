@@ -1,6 +1,8 @@
 package com.agrosig.compras.repositorio;
 
+import com.agrosig.compras.modelo.dto.CompraResumenProyeccion;
 import com.agrosig.compras.modelo.entidad.Compra;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -24,4 +26,10 @@ public interface CompraRepositorio extends JpaRepository<Compra, Long> {
             + "ORDER BY c.fechaCompra DESC")
     List<Compra> buscar(@Param("usuarioId") Long usuarioId, @Param("desde") LocalDateTime desde,
                         @Param("hasta") LocalDateTime hasta, @Param("proveedorId") Long proveedorId);
+
+    /** Compras más recientes, sin cargar ítems. El límite lo da el Pageable. */
+    @Query("SELECT new com.agrosig.compras.modelo.dto.CompraResumenProyeccion("
+            + "c.id, c.fechaCompra, c.total, p.nombre) FROM Compra c LEFT JOIN c.proveedor p "
+            + "WHERE c.usuarioId = :usuarioId ORDER BY c.fechaCompra DESC, c.id DESC")
+    List<CompraResumenProyeccion> buscarUltimas(@Param("usuarioId") Long usuarioId, Pageable pageable);
 }

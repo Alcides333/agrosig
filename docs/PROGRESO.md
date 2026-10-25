@@ -378,6 +378,83 @@ Rama `feat/c-creditos-backend`, creada desde `main`. Solo la subsección Backend
 - Un crédito sin `fecha_vencimiento` nunca se marca vencido.
 - No hay endpoint para disparar el job a mano. El smoke test no lo cubre; se verificó con el cron acelerado, como se describe arriba.
 
+## Bloque (d) Dashboard — backend
+
+Rama `feat/d-dashboard-backend`, creada desde `main`. Solo la subsección Backend de (d); la pantalla sigue pendiente (después de (h)/(a2)).
+
+**Qué se hizo:**
+- `GET /api/dashboard/resumen` (EP-DASH-01) en `modulo-app`, paquete `com.agrosig.dashboard` (controlador, `DashboardServicio`/`Impl`, DTOs). El `usuarioId` sale de `UsuarioAutenticado`. Respuesta:
+  - `ventasHoy` y `ventasMes`: SUM de `total_venta` de ventas ACTIVAS en `[hoy, mañana)` y `[día 1, día 1 del mes siguiente)`, con `LocalDate.now(clock)` (America/Bogota).
+  - `gananciaEstimadaMes` (regla 12), sin los ítems con `precio_compra` NULL, y `ventasExcluidasDeGanancia`: cuántas ventas ACTIVAS del mes tienen algún ítem sin costo.
+  - `productosSinStock` (stock 0) y `productosStockBajo` (0 < stock ≤ mínimo, mínimo > 0), regla 11, solo productos activos.
+  - `totalCarteraPendiente`: la misma consulta del bloque (c), `CreditoRepositorio.sumarSaldoPendiente(usuarioId, FiltroEstadoCredito.ACTIVOS, null)`. No se duplicó la lógica.
+  - `ultimosMovimientos`: los 5 más recientes entre ventas ACTIVAS, compras y abonos, con `tipo` (VENTA/COMPRA/ABONO), `descripcion` ("Venta de contado", "Venta fiada a X", "Compra a X" o "Compra", "Abono de X"), `monto` y `fecha`.
+  - `alertasActivas` (regla 10), un entero como en el ejemplo de la spec: productos con stock ≤ mínimo y mínimo > 0, más fiados VENCIDO o PENDIENTE/PAGADO_PARCIAL con fecha límite ≤ hoy + 3 días (así entran los ya vencidos que el job todavía no marcó).
+  - `ventasUltimos7Dias`: la pantalla actual tiene una gráfica semanal inventada, así que se agregó la serie de hoy−6 a hoy, `{fecha, total}`, en orden y con los días sin ventas en 0.
+- Consultas nuevas en el repositorio del módulo dueño de cada tabla, todas agregadas o con LIMIT y con proyecciones (`record`), nunca entidades. `Venta` trae los ítems EAGER, por eso nunca se carga.
+  - `VentaRepositorio`: `sumarTotalActivasEntre`, `buscarUltimasActivas`, `sumarTotalesPorDia`.
+  - `ItemVentaRepositorio`: `sumarGananciaEntre`, `contarVentasSinCostoEntre`.
+  - `ProductoRepositorio.contarEstadosStock`: una sola consulta con tres `SUM(CASE…)`.
+  - `CreditoRepositorio.contarAlertas`.
+  - `PagoRepositorio.buscarUltimos`, con JOIN a `creditos` para filtrar por usuario.
+  - `CompraRepositorio.buscarUltimas`.
+- **11 consultas por petición**, más 2 de autenticación que tiene cualquier endpoint protegido. Medido con `Com_select` de MySQL: el resumen da 13 y `GET /api/creditos/clientes`, que hace una sola consulta, da 3.
+- Sin migración nueva: no hay tablas nuevas y el EXPLAIN no pidió índices (ver abajo). `limpiar-smoke.ps1` no cambió, porque ya cubre todas las tablas.
+- Nuevo `scripts/datos-volumen.ps1`:
+  - Registra por la API un usuario `smoketestVolumen_<sufijo>` e inserta por SQL, solo para él: 100 productos, 30 clientes, 5 proveedores, 5.000 ventas con 15.000 ítems en 12 meses (algunas hoy, 4% anuladas, 5% con ítems sin costo), 200 compras con 400 ítems y 300 fiados con 300 abonos.
+  - La contraseña de la base va en un archivo de opciones temporal, como en `limpiar-smoke.ps1`.
+  - Con `-Medir` hace 1 petición de calentamiento y 20 medidas.
+  - El stock de esos productos no cuadra con compras menos ventas: son datos para medir tiempos, no cifras.
+
+**Qué se probó (real):**
+- `mvn clean install`: BUILD SUCCESS. `DashboardServicioImplTest` tiene 14 pruebas y 0 fallos, con Clock fijo:
+  - día normal;
+  - primer instante del mes;
+  - último segundo de octubre en Bogotá dado en UTC (ya noviembre en UTC);
+  - fin de año;
+  - 29 de febrero;
+  - fecha límite de alertas cruzando el mes;
+  - serie de 7 días cruzando el mes, con ceros;
+  - mezcla, orden y límite de movimientos, con nombres nulos;
+  - usuario sin datos (ningún nulo);
+  - cada repositorio llamado con el usuario autenticado (`verifyNoMoreInteractions`).
+
+  Cobertura de línea del paquete `dashboard.servicio`: 100% (55/55). El check de JaCoCo pasa.
+- **Smoke test, pasos 60–63:**
+  - Datos conocidos: 4 productos (normal, stock bajo, sin stock con mínimo y sin stock con mínimo 0), 2 ventas de contado, 1 anulada, 2 fiados (a 2 y a 30 días), 1 compra y 1 abono.
+  - Cifras exactas: ventas de hoy y del mes 314.000; ganancia 54.000; excluidas 0; sin stock 2; stock bajo 1; cartera 79.500; alertas 3.
+  - Los 5 movimientos en orden exacto, con monto y descripción.
+  - Serie de 7 días con las fechas exactas, hoy 314.000 y el resto 0.
+  - Un usuario B nuevo ve todo en 0; sin token responde 401.
+  - **140/140 en dos corridas seguidas.**
+- **Volumen:** con el usuario de 5.000 ventas, todas las cifras del resumen coinciden con SQL escrito a mano:
+  - hoy 5.110.700; mes 117.698.000; ganancia 31.860.600; 13 ventas excluidas;
+  - 10 sin stock y 10 con stock bajo; cartera 64.455.440;
+  - alertas 204 = 20 de stock + 184 de fiados;
+  - la serie de 7 días, día por día.
+- **Tiempo real** de `GET /api/dashboard/resumen`, 1 petición de calentamiento + 20 medidas, local:
+  - 1 usuario de volumen (5.010 ventas en la tabla): **promedio 46,6 ms, máximo 64,9 ms**.
+  - 2 usuarios de volumen (~10.000 ventas, ~30.000 ítems en la tabla): **promedio 62,0 ms, máximo 74,9 ms**.
+
+  La meta es menos de 2 s (HU-DASH-01 CA-06).
+- **EXPLAIN con volumen:**
+  - Para el usuario de volumen, las consultas sobre `ventas`/`creditos` hacen `type: ALL`. Ese usuario tenía el 99,8% de las filas, así que el optimizador prefiere el recorrido completo al índice `idx_ventas_usuario_id`, que ahí no filtra nada.
+  - Para un usuario normal (dash A) usan `ref` sobre `idx_ventas_usuario_id`, `idx_creditos_usuario_id` e `idx_pagos_credito_credito_id`.
+  - Últimas compras usa `idx_compras_fecha_compra` con lectura hacia atrás.
+  - **No se propone índice nuevo:** los tiempos están 25 veces por debajo de la meta.
+  - Candidato para (k0), si un solo usuario llega a decenas de miles de ventas: índice compuesto `(usuario_id, fecha_venta)` en `ventas`, con migración nueva y previa consulta.
+
+**Revisor (subagente): sin hallazgos críticos ni importantes.** Se corrigió:
+- *Menor:* el Javadoc de `marcarVencidos` había quedado separado de su método al insertar `contarAlertas`.
+- *Menor:* en `datos-volumen.ps1`, los UPDATE de totales agregaban `items_venta`/`pagos_credito`/`items_compra` de todos los usuarios. Solo escribían filas del usuario de volumen, pero ahora también leen solo sus filas. Se volvió a correr y funciona.
+- Anotado, sin cambio: `CURDATE()`/`NOW()` del script usan la zona del servidor MySQL. Aquí el servidor está en hora local y la serie coincidió día por día.
+
+**Decisiones / desviaciones:**
+- `ultimosMovimientos` incluye abonos además de ventas y compras, como se pidió para este bloque (el plan decía solo ventas y compras). No incluye ventas anuladas.
+- `alertasActivas` es un entero. En `PLAN_DESARROLLO.md`, (d) móvil, quedó anotado que la pantalla debe dejar ver qué productos y fiados generan las alertas. También que `GET /api/inventario/productos/stock-bajo` hoy no exige `stock_minimo > 0`, así que no coincide del todo con la regla 10.
+- `ventasMes` usa como tope el inicio del mes siguiente y no "ahora". Como no hay ventas con fecha futura, da lo mismo, y no depende de la hora.
+- `ventasExcluidasDeGanancia = 0` en el smoke: la API ya no puede crear ítems sin `precio_compra`. Ese caso lo cubren la prueba unitaria y el volumen (13 ventas excluidas, verificadas contra SQL).
+
 ## Pendientes / siguiente bloque
 
-Ver `docs/PLAN_DESARROLLO.md` para el orden completo. La parte backend de (b) y (c) ya está (ver arriba). Próximo: la parte **backend** de (d) Dashboard, que puede usar `CreditoRepositorio.sumarSaldoPendiente` para `totalCarteraPendiente`. Las pantallas móviles de (b)/(c)/(d) quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).
+Ver `docs/PLAN_DESARROLLO.md` para el orden completo. La parte backend de (b), (c) y (d) ya está (ver arriba). Las pantallas móviles de (b)/(c)/(d) quedan para después de (h) (actualizar Expo) y (a2) (correcciones de la prueba manual en celular).

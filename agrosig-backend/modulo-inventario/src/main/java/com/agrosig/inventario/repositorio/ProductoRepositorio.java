@@ -1,5 +1,6 @@
 package com.agrosig.inventario.repositorio;
 
+import com.agrosig.inventario.modelo.dto.ConteoStockProyeccion;
 import com.agrosig.inventario.modelo.entidad.Producto;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -19,6 +20,15 @@ public interface ProductoRepositorio extends JpaRepository<Producto, Long> {
 
     @Query("SELECT p FROM Producto p WHERE p.stockActual <= p.stockMinimo AND p.activo = true AND p.usuarioId = :usuarioId")
     List<Producto> findProductosConStockBajo(@Param("usuarioId") Long usuarioId);
+
+    /** Conteos de stock de los productos activos en una sola consulta (reglas 10 y 11). */
+    @Query("SELECT "
+            + "SUM(CASE WHEN p.stockActual = 0 THEN 1 ELSE 0 END) AS sinStock, "
+            + "SUM(CASE WHEN p.stockActual > 0 AND p.stockMinimo > 0 AND p.stockActual <= p.stockMinimo "
+            + "THEN 1 ELSE 0 END) AS stockBajo, "
+            + "SUM(CASE WHEN p.stockMinimo > 0 AND p.stockActual <= p.stockMinimo THEN 1 ELSE 0 END) AS alertasStock "
+            + "FROM Producto p WHERE p.usuarioId = :usuarioId AND p.activo = true")
+    ConteoStockProyeccion contarEstadosStock(@Param("usuarioId") Long usuarioId);
 
     boolean existsByUsuarioIdAndNombreIgnoreCaseAndActivoTrue(Long usuarioId, String nombre);
 

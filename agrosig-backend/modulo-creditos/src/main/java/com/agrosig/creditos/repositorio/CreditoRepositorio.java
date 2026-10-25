@@ -46,6 +46,17 @@ public interface CreditoRepositorio extends JpaRepository<Credito, Long> {
                                    @Param("clienteId") Long clienteId);
 
     /**
+     * Regla 10: créditos VENCIDO, o PENDIENTE/PAGADO_PARCIAL que vencen en o antes de :limite
+     * (hoy + 3 días). Incluye los ya vencidos que el job todavía no marcó.
+     */
+    @Query("SELECT COUNT(c) FROM Credito c WHERE c.usuarioId = :usuarioId AND ("
+            + "c.estado = com.agrosig.creditos.modelo.entidad.Credito.EstadoCredito.VENCIDO "
+            + "OR (c.estado IN (com.agrosig.creditos.modelo.entidad.Credito.EstadoCredito.PENDIENTE, "
+            + "com.agrosig.creditos.modelo.entidad.Credito.EstadoCredito.PAGADO_PARCIAL) "
+            + "AND c.fechaVencimiento IS NOT NULL AND c.fechaVencimiento <= :limite))")
+    long contarAlertas(@Param("usuarioId") Long usuarioId, @Param("limite") LocalDate limite);
+
+    /**
      * Marca VENCIDO, en una sola sentencia, todo crédito PENDIENTE o PAGADO_PARCIAL cuya fecha
      * límite ya pasó (estrictamente antes de hoy). Solo escribe la columna estado, así que no
      * pisa un abono registrado al mismo tiempo. Idempotente: una segunda corrida no encuentra filas.
