@@ -171,6 +171,12 @@ Antes de implementar, comparar **Expo Push API** (el backend llama directamente 
 - Paginación de `GET /api/compras` (la spec dice "historial paginado"; hoy devuelve lista completa, igual que ventas).
 - Spring Boot Actuator para monitoreo básico.
 - Verificación contra RNF-SEG-01 a 06: HTTPS/TLS 1.2+, BCrypt ≥10, JWT ≤24h, ningún endpoint sin autenticación salvo `/auth/**`, tokens solo en `expo-secure-store`, sanitización de entradas.
+- **Rendimiento de la app en gama baja** (anotado en el bloque (h)), porque el usuario rural usa celulares viejos y con poca RAM:
+  - Probar en un celular de gama baja (2 GB de RAM o menos, Android 7–9), o en un emulador con ese perfil: AVD con API 24, 1–2 GB de RAM y CPU limitada.
+  - Usar un build de release (EAS / `expo run:android --variant release`), no Expo Go, que agrega su propia carga.
+  - Medir el **tiempo de arranque en frío** hasta que se ve el login o el dashboard.
+  - Medir la **fluidez de las listas** de inventario e historial de ventas con muchos registros, usando el usuario de `scripts/datos-volumen.ps1`: cuadros perdidos con el monitor de rendimiento de React Native o con `adb shell dumpsys gfxinfo`.
+  - Fijar metas y corregir lo que aparezca: `FlatList` con `getItemLayout`/`windowSize`/`initialNumToRender`, `React.memo` en las filas, paginación si hace falta.
 
 **Criterio de terminado:** informe OWASP sin hallazgos críticos abiertos, metas de k6 cumplidas.
 
@@ -191,6 +197,12 @@ Una vez implementado todo lo anterior, actualizar `docs/docs-md/AgroSIG_API_REST
 
 - Formato real de `ApiRespuesta` (a decidir si para entonces se retomó la desviación de `exito`/`datos` vs `success`/`data` — ver `docs/PROGRESO.md`).
 - Rutas reales agregadas que no estaban en el spec original: `/api/inventario/categorias`, `/api/creditos/clientes`, `/api/ventas/{id}/anular`, filtros de período, etc.
+- **RNF-POR-01** (`docs/docs-md/AgroSIG_RNF_Requisitos_No_Funcionales.md`) pide Android 5.0 (API 21). Debe actualizarse a la versión mínima real: **Android 7.0 (API 24)** (anotado en el bloque (h)).
+  - **Justificación:** API 24 es el `minSdk` de Expo SDK 58 / React Native 0.88. Se verificó en `node_modules/react-native/gradle/libs.versions.toml` y en el plugin de autolinking de Expo, y no se puede bajar.
+  - SDK 51 ya exigía API 23, así que API 21 nunca se cumplió con Expo.
+  - Mantener API 21 obligaría a quedarse en un SDK que el Expo Go actual no abre.
+  - API 24 o superior cubre aprox. el 99,1% de los Android activos según los datos de distribución de Google de Android Studio (corte 1-dic-2025). API 21 cubría el 99,9%: se pierde ~0,8%, Android 5.x y 6.0.
+  - El criterio de prueba "emulador con API 21" pasa a "emulador con API 24".
 - Resolver y documentar contradicciones encontradas en el camino, por ejemplo: el SRS (RF-REP-06) pide guardar historial de reportes, pero CU-REP-01 dice explícitamente que no se almacenan — decidir cuál manda (ya resuelto operativamente en el bloque (f): no se almacenan) y dejarlo escrito de forma consistente en ambos documentos.
 
 **Criterio de terminado:** `docs/docs-md/` sin contradicciones con el código real, verificado contra el smoke test y los endpoints reales.
