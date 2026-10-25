@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput,
+  StatusBar, View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppButton } from '../../../src/components/ui/AppButton';
 import { AppCard } from '../../../src/components/ui/AppCard';
@@ -12,6 +13,7 @@ import { Producto } from '../../../src/features/productos/types/producto.types';
 import { Colors, Typography, Spacing, Radius } from '../../../src/constants/theme';
 
 export default function RegistrarCompraScreen() {
+  const insets = useSafeAreaInsets();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [productoSeleccionado, setProductoSeleccionado] = useState<Producto | null>(null);
   const [proveedor, setProveedor] = useState('');
@@ -44,14 +46,15 @@ export default function RegistrarCompraScreen() {
 
   return (
     <>
-      <View style={styles.header}>
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.header, { paddingTop: insets.top + 28 }]}>
         <TouchableOpacity onPress={() => router.back()}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.textOnDark} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Registrar Compra</Text>
       </View>
 
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: Spacing.xxl + insets.bottom }]}>
 
         {/* Proveedor */}
         <Text style={styles.label}>Proveedor</Text>
@@ -153,7 +156,7 @@ export default function RegistrarCompraScreen() {
 const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primary, flexDirection: 'row', alignItems: 'center',
-    paddingTop: 52, paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
+    paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
   },
   headerTitle: { fontSize: Typography.fontSizeLG, fontWeight: Typography.fontWeightSemibold, color: Colors.textOnDark },
   container: { flex: 1, backgroundColor: Colors.background },

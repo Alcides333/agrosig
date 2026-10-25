@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert,
+  StatusBar, View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert,
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppButton } from '../../../src/components/ui/AppButton';
 import { AppCard } from '../../../src/components/ui/AppCard';
@@ -12,6 +13,7 @@ import { VentaResponse } from '../../../src/features/ventas/types/venta.types';
 import { Colors, Typography, Spacing, Radius } from '../../../src/constants/theme';
 
 export default function DetalleVentaScreen() {
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [venta, setVenta] = useState<VentaResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -77,14 +79,15 @@ export default function DetalleVentaScreen() {
 
   return (
     <>
-      <View style={styles.header}>
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.header, { paddingTop: insets.top + 28 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.textOnDark} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Detalle de venta</Text>
       </View>
 
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: Spacing.xxl + insets.bottom }]}>
         <AppCard style={styles.infoCard}>
           <Text style={styles.clienteTexto}>{venta.nombreCliente || 'Venta de contado'}</Text>
           <Text style={styles.fechaTexto}>
@@ -139,7 +142,7 @@ const styles = StyleSheet.create({
   retryText: { color: Colors.primary, fontWeight: Typography.fontWeightSemibold },
   header: {
     backgroundColor: Colors.primary, flexDirection: 'row',
-    alignItems: 'center', paddingTop: 52, paddingBottom: Spacing.md,
+    alignItems: 'center', paddingBottom: Spacing.md,
     paddingHorizontal: Spacing.md, gap: Spacing.md,
   },
   backBtn: { padding: 4 },

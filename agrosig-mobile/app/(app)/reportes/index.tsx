@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  StatusBar, View, Text, StyleSheet, ScrollView, TouchableOpacity,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LineChart } from 'react-native-gifted-charts';
 import { AppCard } from '../../../src/components/ui/AppCard';
@@ -17,18 +18,20 @@ const lineData = [
 ];
 
 export default function ReportesScreen() {
+  const insets = useSafeAreaInsets();
   const [periodo] = useState('Este mes - Abril 2025');
 
   return (
     <>
-      <View style={styles.header}>
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.header, { paddingTop: insets.top + 28 }]}>
         <TouchableOpacity onPress={() => router.back()}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.textOnDark} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Reportes</Text>
       </View>
 
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: Spacing.xxl + insets.bottom }]}>
 
         {/* Selector de periodo */}
         <TouchableOpacity style={styles.periodoSelector}>
@@ -114,7 +117,7 @@ export default function ReportesScreen() {
 const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primary, flexDirection: 'row', alignItems: 'center',
-    paddingTop: 52, paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
+    paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
   },
   headerTitle: { fontSize: Typography.fontSizeLG, fontWeight: Typography.fontWeightSemibold, color: Colors.textOnDark },
   container: { flex: 1, backgroundColor: Colors.background },

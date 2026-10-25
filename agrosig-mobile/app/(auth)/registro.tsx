@@ -4,6 +4,7 @@ import {
   Platform, TouchableOpacity, ScrollView,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppInput } from '../../src/components/ui/AppInput';
 import { AppButton } from '../../src/components/ui/AppButton';
@@ -21,6 +22,7 @@ interface Errores {
 }
 
 export default function RegistroScreen() {
+  const insets = useSafeAreaInsets();
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [nombreNegocio, setNombreNegocio] = useState('');
@@ -83,7 +85,7 @@ export default function RegistroScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: Spacing.xxl + insets.top, paddingBottom: Spacing.xxl + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.logoContainer}>
           <View style={styles.logoCircle}>
             <MaterialCommunityIcons name="account-plus-outline" size={40} color={Colors.accent} />

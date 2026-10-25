@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator,
+  StatusBar, View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ventasService } from '../../../src/features/ventas/services/ventasService';
 import { VentaResponse, Periodo } from '../../../src/features/ventas/types/venta.types';
@@ -18,6 +19,7 @@ const FILTROS: { key: Periodo | 'todas'; label: string }[] = [
 ];
 
 export default function HistorialVentasScreen() {
+  const insets = useSafeAreaInsets();
   const [ventas, setVentas] = useState<VentaResponse[]>([]);
   const [filtro, setFiltro] = useState<Periodo | 'todas'>('hoy');
   const [loading, setLoading] = useState(true);
@@ -47,7 +49,8 @@ export default function HistorialVentasScreen() {
 
   return (
     <>
-      <View style={styles.header}>
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.header, { paddingTop: insets.top + 28 }]}>
         <TouchableOpacity onPress={() => router.back()}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.textOnDark} />
         </TouchableOpacity>
@@ -87,7 +90,7 @@ export default function HistorialVentasScreen() {
           <FlatList
             data={ventas}
             keyExtractor={(item) => item.id.toString()}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: Spacing.xxl + insets.bottom }]}
             refreshControl={
               <RefreshControl refreshing={refrescando} onRefresh={() => { setRefrescando(true); cargar(filtro, false); }} />
             }
@@ -120,7 +123,7 @@ export default function HistorialVentasScreen() {
 const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primary, flexDirection: 'row', alignItems: 'center',
-    paddingTop: 52, paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
+    paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
   },
   headerTitle: { fontSize: Typography.fontSizeLG, fontWeight: Typography.fontWeightSemibold, color: Colors.textOnDark },
   container: { flex: 1, backgroundColor: Colors.background },

@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert,
+  StatusBar, View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppButton } from '../../../src/components/ui/AppButton';
 import { AppInput } from '../../../src/components/ui/AppInput';
@@ -23,6 +24,7 @@ interface ItemCarrito {
 }
 
 export default function RegistrarVentaScreen() {
+  const insets = useSafeAreaInsets();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [mostrarResultados, setMostrarResultados] = useState(false);
@@ -134,14 +136,15 @@ export default function RegistrarVentaScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={styles.header}>
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.header, { paddingTop: insets.top + 28 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.textOnDark} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nueva venta</Text>
       </View>
 
-      <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: Spacing.xxl + insets.bottom }]} keyboardShouldPersistTaps="handled">
 
         <Text style={styles.label}>Buscar producto</Text>
         <AppInput
@@ -327,7 +330,7 @@ export default function RegistrarVentaScreen() {
 const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primary, flexDirection: 'row',
-    alignItems: 'center', paddingTop: 52, paddingBottom: Spacing.md,
+    alignItems: 'center', paddingBottom: Spacing.md,
     paddingHorizontal: Spacing.md, gap: Spacing.md,
   },
   backBtn: { padding: 4 },

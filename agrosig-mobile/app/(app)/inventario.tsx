@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
+  StatusBar, View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { productosService } from '../../src/features/productos/services/productosService';
 import { categoriasService } from '../../src/features/categorias/services/categoriasService';
@@ -20,6 +21,7 @@ const ESTADO_INFO: Record<EstadoStock, { texto: string; color: string; fondo: st
 };
 
 export default function InventarioScreen() {
+  const insets = useSafeAreaInsets();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [busqueda, setBusqueda] = useState('');
@@ -88,7 +90,8 @@ export default function InventarioScreen() {
 
   return (
     <>
-      <View style={styles.header}>
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.header, { paddingTop: insets.top + 28 }]}>
         <TouchableOpacity onPress={() => router.back()}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.textOnDark} />
         </TouchableOpacity>
@@ -167,7 +170,7 @@ export default function InventarioScreen() {
           <FlatList
             data={productos}
             keyExtractor={(item) => item.id.toString()}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: Spacing.xxl + insets.bottom }]}
             refreshControl={
               <RefreshControl refreshing={refrescando} onRefresh={() => { setRefrescando(true); cargar(false); }} />
             }
@@ -229,7 +232,7 @@ export default function InventarioScreen() {
 const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingTop: 52, paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
+    paddingBottom: Spacing.md, paddingHorizontal: Spacing.md, gap: Spacing.md,
   },
   headerTitle: { fontSize: Typography.fontSizeLG, fontWeight: Typography.fontWeightSemibold, color: Colors.textOnDark, flex: 1 },
   container: { flex: 1, backgroundColor: Colors.background },

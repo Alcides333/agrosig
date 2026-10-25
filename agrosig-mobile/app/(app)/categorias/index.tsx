@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, Alert,
+  StatusBar, View, Text, StyleSheet, FlatList, TouchableOpacity, Alert,
   ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppButton } from '../../../src/components/ui/AppButton';
 import { AppInput } from '../../../src/components/ui/AppInput';
@@ -13,6 +14,7 @@ import { Categoria } from '../../../src/features/categorias/types/categoria.type
 import { Colors, Typography, Spacing, Radius } from '../../../src/constants/theme';
 
 export default function CategoriasScreen() {
+  const insets = useSafeAreaInsets();
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +98,8 @@ export default function CategoriasScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={styles.header}>
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.header, { paddingTop: insets.top + 28 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={Colors.textOnDark} />
         </TouchableOpacity>
@@ -157,7 +160,7 @@ export default function CategoriasScreen() {
           <FlatList
             data={categorias}
             keyExtractor={(item) => item.id.toString()}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: Spacing.xxl + insets.bottom }]}
             renderItem={({ item }) => (
               <AppCard style={styles.card}>
                 <TouchableOpacity style={{ flex: 1 }} onPress={() => handleEditar(item)}>
@@ -179,7 +182,7 @@ export default function CategoriasScreen() {
 const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primary, flexDirection: 'row',
-    alignItems: 'center', paddingTop: 52, paddingBottom: Spacing.md,
+    alignItems: 'center', paddingBottom: Spacing.md,
     paddingHorizontal: Spacing.md, gap: Spacing.md,
   },
   backBtn: { padding: 4 },
