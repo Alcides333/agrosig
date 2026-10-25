@@ -17,7 +17,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({ visible = true }
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.3)',
     alignItems: 'center',
     justifyContent: 'center',

@@ -2,8 +2,7 @@ import React, { useCallback, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator,
 } from 'react-native';
-import { router } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { router, useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ventasService } from '../../../src/features/ventas/services/ventasService';
 import { VentaResponse, Periodo } from '../../../src/features/ventas/types/venta.types';

@@ -6,7 +6,7 @@
     "isolatedModules": true,
     "jsx": "react-native",
     "lib": [
-      "es2017"
+      "ESNext"
     ],
     "noEmit": true,
     "strict": true,
