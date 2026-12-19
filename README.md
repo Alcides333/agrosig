@@ -2,9 +2,23 @@
 
 **Sistema de inventario, ventas y fiados para tiendas agropecuarias rurales**, con un backend REST en Java/Spring Boot y una app móvil en React Native.
 
+![Java 17](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot 3.3.5](https://img.shields.io/badge/Spring%20Boot-3.3.5-6DB33F?logo=springboot&logoColor=white)
+![MySQL 8](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white)
+
+### En 30 segundos
+
+- **109 pruebas unitarias** (JUnit 5 + Mockito), con **100 % de cobertura de línea en 5 de los 6 paquetes `servicio`** y 96,6 % en el de ventas. JaCoCo rompe el build si alguno baja de 70 %.
+- **Aislamiento multi-tenant**: el usuario siempre sale del token JWT, todas las consultas filtran por él y un recurso ajeno responde 404, no 403.
+- **Bloqueo pesimista en los abonos** (`SELECT … FOR UPDATE`): dos abonos simultáneos no pueden dejar el saldo inconsistente, y una anulación concurrente no puede borrar un abono.
+- **Dashboard en 46,6 ms de promedio** con 5.010 ventas de un usuario (medido en local; la meta es menos de 2 s).
+- **Monolito modular** con 8 módulos Maven y dependencias en una sola dirección, listo para separar módulos si algún día hace falta.
+
 ---
 
 ## El problema
+
+El proyecto nace de una necesidad real: el negocio de un familiar que vende concentrado e insumos agropecuarios en la zona rural de Córdoba.
 
 En los municipios rurales de Córdoba (Colombia), muchas tiendas agropecuarias que venden concentrado para pollos y cerdos, vacunas e insumos llevan el negocio en un **cuaderno**: qué hay en bodega, qué se vendió y, sobre todo, **quién quedó debiendo** ("el fiado"). Eso trae tres problemas concretos:
 
@@ -308,3 +322,7 @@ La especificación completa está en [`docs/docs-md/AgroSIG_API_REST.md`](docs/d
 
 - GitHub: [github.com/Alcides333](https://github.com/Alcides333)
 - [LinkedIn: pendiente]
+
+## Licencia
+
+Proyecto de portafolio. El código es visible para su evaluación; todos los derechos reservados © 2026 Alcides Mejía.
